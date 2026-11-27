@@ -785,9 +785,9 @@ class TestAfterTheRunFinished:
 class TestTheContract:
     def test_the_names_and_the_signatures_are_kept(self):
         render, write = inspect.signature(report.render_report), inspect.signature(report.write_report)
-        assert list(render.parameters) == ["store", "team"]
+        assert list(render.parameters) == ["store", "team", "lang"]          # lang: the words of the report
         assert render.return_annotation == "str"
-        assert list(write.parameters) == ["store", "team", "out_path"]
+        assert list(write.parameters) == ["store", "team", "out_path", "lang"]
         assert write.return_annotation == "Path"
 
     def test_an_unknown_team_is_named(self, team):

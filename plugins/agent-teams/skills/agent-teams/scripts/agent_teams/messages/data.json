@@ -1,0 +1,7 @@
+{
+  "data.run.paused": {"en": "Paused", "ru": "Пауза"},
+  "data.run.paused_hint": {
+    "en": "new stages do not start until you lift the pause",
+    "ru": "новые задачи не запускаются, пока вы не снимете паузу"
+  }
+}

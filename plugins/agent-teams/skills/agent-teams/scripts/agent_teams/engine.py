@@ -1833,12 +1833,13 @@ def op_workspace(root: Path, team: str, clean_task: str | None = None) -> dict:
         store.close()
 
 
-def op_report(root: Path, team: str, out_path: Path) -> dict:
+def op_report(root: Path, team: str, out_path: Path, lang: str | None = None) -> dict:
+    """Write the report for a manager; ``lang`` is its language."""
     from .report import write_report
 
     store, d, _team = _open_team(root, team)
     try:
-        path = write_report(store, team, Path(out_path))
+        path = write_report(store, team, Path(out_path), lang=lang)
         return {"report": str(path)}
     finally:
         store.close()

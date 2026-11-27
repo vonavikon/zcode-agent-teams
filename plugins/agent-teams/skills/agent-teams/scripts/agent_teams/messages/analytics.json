@@ -1,0 +1,18 @@
+{
+  "analytics.budget.state.none": {
+    "en": "No budget was agreed: the spend is counted, no limit is set.",
+    "ru": "Бюджет не согласован: расходы считаются, предел не установлен."
+  },
+  "analytics.budget.state.ok": {
+    "en": "The spend is within the budget.",
+    "ru": "Расходы в пределах бюджета."
+  },
+  "analytics.budget.state.warning": {
+    "en": "The budget is almost spent: there may not be enough for new stages.",
+    "ru": "Бюджет почти израсходован: новых задач может не хватить."
+  },
+  "analytics.budget.state.limit": {
+    "en": "The budget is spent. New stages do not start until the team lead raises the limit. Specialists already working are not stopped.",
+    "ru": "Бюджет израсходован. Новые задачи не запускаются, пока руководитель команды не увеличит предел. Уже работающие исполнители не останавливаются."
+  }
+}

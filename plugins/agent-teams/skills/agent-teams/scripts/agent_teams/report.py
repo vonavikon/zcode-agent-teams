@@ -24,8 +24,8 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-from . import dashboard_data, viewmodel
-from .analytics import BUDGET_STATE_TEXT, _money, _one_of
+from . import dashboard_data, i18n
+_money = i18n.money
 from .errors import NotFoundError
 from .storage import Store
 from .viewmodel import parse_time
@@ -63,8 +63,6 @@ _KINDS = frozenset({"idle", "busy", "attention", "done", "problem"})
 _AGENT_TONE = {"working": "busy", "verifying": "busy", "waiting": "attention",
                "recovering": "attention", "problem": "problem", "done": "done",
                "free": "idle"}
-_AGENT_TONE_BY_LABEL = {viewmodel.AGENT_STATE[key]["label"]: tone
-                        for key, tone in _AGENT_TONE.items()}
 _SPAN_TONE = {"work": "work", "check": "check", "fix": "fix", "wait": "wait",
               "recovery": "recovery", "done": "done", "stopped": "stopped"}
 # The words of the board for the quality of a price.
@@ -145,6 +143,15 @@ def _seconds(start, end) -> float | None:
     if began is None or finished is None:
         return None
     return max(0.0, (finished - began).total_seconds())
+
+
+def _one_of(n: int, one: str, few: str, many: str) -> str:
+    last, tenth = n % 10, n % 100
+    if last == 1 and tenth != 11:
+        return one
+    if last in (2, 3, 4) and tenth not in (12, 13, 14):
+        return few
+    return many
 
 
 def _reliability(unknown: int) -> str:
@@ -522,7 +529,7 @@ def _sec_cost(snap: dict) -> str:
     # known is never a zero on this page: then the section opens with the
     # words of the board for the spend and for the state of the budget.
     if budget.get("spent_text") == "не определена":
-        opening = f"Потрачено: не определена. {_esc(BUDGET_STATE_TEXT.get(budget.get('state'), ''))}"
+        opening = f"Потрачено: не определена. {_esc(i18n.t(f'analytics.budget.state.{budget.get("state")}'))}"
     else:
         opening = _esc(budget.get("story"))
     # Every sum of records says how many of them have no price.
@@ -640,7 +647,7 @@ def _sec_team(snap: dict) -> str:
                     "решением, в счёт проверок не входит.</p>")
         hint = _esc(agent.get("state_hint"))
         cards.append(f'<li><p class="tt"><b>{_esc(name)}</b> '
-                     f"{_badge(state, _AGENT_TONE_BY_LABEL.get(state))}"
+                     f"{_badge(state, _AGENT_TONE.get(agent.get('state_key'), 'idle'))}"
                      + (f' <span class="muted small">{hint}</span>' if hint else "")
                      + f'</p><p class="does">{_esc(agent.get("does"))}</p>'
                      f"{_dl(rows)}{note}</li>")
@@ -927,7 +934,13 @@ def _header(snap: dict) -> str:
 
 
 def _page(snap: dict) -> str:
-    """The whole document from one snapshot."""
+    """The whole document from one snapshot, in the language of the
+    snapshot (``lang``, English when it says none)."""
+    with i18n.use(snap.get("lang")):
+        return _told(snap)
+
+
+def _told(snap: dict) -> str:
     told = (_sec_goal, _sec_result, _sec_done, _sec_not_done, _sec_problems,
             _sec_how_solved, _sec_quality, _sec_cost, _sec_time, _sec_team, _sec_history)
     if len(told) + 1 != len(SECTIONS):
@@ -950,7 +963,7 @@ def _page(snap: dict) -> str:
         "</main>\n</body>\n</html>\n")
 
 
-def render_from(project_root, team: str) -> str:
+def render_from(project_root, team: str, lang: str | None = None) -> str:
     """The report of one team as one HTML document, read-only.
 
     Everything comes from the read-only snapshot the board is built
@@ -959,20 +972,21 @@ def render_from(project_root, team: str) -> str:
     """
     snap = dashboard_data.snapshot(project_root, team, level="advanced",
                                    event_limit=_WHOLE_JOURNAL, parts=("task_events",),
-                                   whole=True)
+                                   whole=True, lang=lang)
     return _page(snap)
 
 
-def render_report(store: Store, team: str) -> str:
+def render_report(store: Store, team: str, lang: str | None = None) -> str:
     """The report of one team; the project root is read from its row."""
     row = store.get_team(team)
     if row is None:
         raise NotFoundError(f"team not found in state database: {team}")
-    return render_from(row["project_root"], team)
+    return render_from(row["project_root"], team, lang=lang)
 
 
-def write_report(store: Store, team: str, out_path: Path) -> Path:
+def write_report(store: Store, team: str, out_path: Path, lang: str | None = None) -> Path:
+    """Write the report of one team to a file, in the language asked for."""
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(render_report(store, team), encoding="utf-8")
+    out_path.write_text(render_report(store, team, lang=lang), encoding="utf-8")
     return out_path

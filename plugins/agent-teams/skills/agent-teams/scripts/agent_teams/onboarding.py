@@ -127,7 +127,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import validation, viewmodel
+from . import i18n, validation, viewmodel
 from .errors import UsageError
 from .validation import (TEXT_LIMITS, find_cycle, find_write_overlaps,
                          normalize_path, validate_team_spec)
@@ -492,7 +492,8 @@ def _plan(title: str, goal: str, budget, constraints: list[str], materials: list
 # ---------------------------------------------------------------- review
 
 
-def review(brief: dict) -> dict:
+@i18n.in_language
+def review(brief: dict, lang: str | None = None) -> dict:
     """Answer a brief: the questions, the problems, the plan and the specification.
 
     ``ok`` is True only when no question and no problem is left; only

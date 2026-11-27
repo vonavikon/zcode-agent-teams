@@ -1,0 +1,10 @@
+{
+  "i18n.money.unset": {
+    "en": "not agreed",
+    "ru": "не согласован"
+  },
+  "i18n.duration.day": {"en": "d", "ru": "дн"},
+  "i18n.duration.hour": {"en": "h", "ru": "ч"},
+  "i18n.duration.minute": {"en": "min", "ru": "мин"},
+  "i18n.duration.second": {"en": "s", "ru": "с"}
+}

@@ -1109,4 +1109,4 @@ class TestTheModule:
 
     def test_the_one_entry_point(self):
         assert onboarding.__all__ == ["BriefError", "SPECIALISTS", "review"]
-        assert list(inspect.signature(review).parameters) == ["brief"]
+        assert list(inspect.signature(review).parameters) == ["brief", "lang"]   # lang: the words

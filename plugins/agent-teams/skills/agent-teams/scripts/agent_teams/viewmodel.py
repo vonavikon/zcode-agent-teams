@@ -60,6 +60,12 @@ RUN_STATE = {
     "finished": {"label": "Завершено", "hint": "результат применён к проекту"},
 }
 
+def run_state_words(status: str) -> dict:
+    """The words of a run's state: its label and its one line of hint."""
+    state = RUN_STATE.get(status, RUN_STATE["active"])
+    return {"label": state["label"], "hint": state["hint"]}
+
+
 # Event types the feed shows, in the reader's words. Events that carry no
 # meaning for a reader are left out rather than translated into noise.
 # The v0.2 names are listed so an old log reads the same as a new one.
@@ -476,6 +482,9 @@ def agent_view(agent: dict, tasks: list[dict], *, level: str = "simple",
     view = {
         "name": name or role_name(mine[0] if mine else None),
         "does": role_does(role_name(mine[0] if mine else None)),
+        # The key of the state beside its word: the word changes with the
+        # language of the reader, the key never.
+        "state_key": key,
         "state": state["label"],
         "state_hint": state["hint"],
         "icon": state["icon"],
@@ -518,6 +527,7 @@ def verifier_view(tasks: list[dict], attempts: list[dict],
     return {
         "name": VERIFIER_ROLE,
         "does": role_does(VERIFIER_ROLE),
+        "state_key": key,
         "state": state["label"], "state_hint": state["hint"], "icon": state["icon"],
         "doing": f"проверяет: {waiting[0]['title']}" if waiting else "ждёт результатов для проверки",
         "silent_s": None, "worked_s": None,

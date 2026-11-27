@@ -154,7 +154,8 @@ class TestPlan:
         (project / "docs" / "elsewhere.md").symlink_to(outside / "secret.md")
         path = brief(project, stages=[{"title": "Прочитать чужое", "writes": ["docs/elsewhere.md"],
                                        "done_when": ["прочитано"]}])
-        proc = run("plan", "--brief", str(path), "--project-root", str(project), "--json")
+        proc = run("plan", "--brief", str(path), "--project-root", str(project), "--lang", "ru",
+                   "--json")
         assert proc.returncode == 1, proc.stdout
         got = answer(proc)
         assert got["ok"] is False and got["spec"] is None
