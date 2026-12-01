@@ -655,21 +655,17 @@ class TestTheRulesOfTheBoard:
         quality, budget, progress = snap["quality"], snap["budget"], snap["progress"]
         tables = _tables(_section(page, "sec-quality"))
         figures = {row[0]: row[1] for row in tables[0]}
-        one = report._one_of
         assert figures["передано на проверку результатов, которые исполнители сдали"] \
             == str(quality["handed_over"])
         assert figures["принято решением руководитель команды принял без проверки"] \
             == str(quality["accepted_by_decision"])
         first = "прошёл с первого раза" if quality["first_time"] == 1 else "прошли с первого раза"
         assert figures[f"{first} без доработки"] == str(quality["first_time"])
-        assert figures[f"{one(quality['reworked'], 'доработка', 'доработки', 'доработок')} "
-                       "результатов пришлось переделывать"] == str(quality["reworked"])
+        assert figures[f"доработка результатов пришлось переделывать"] == str(quality["reworked"])
         machine = {row[0]: row[1] for table in tables[1:] for row in table}
-        run = one(quality["machine"]["run"], "проверка", "проверки", "проверок")
-        assert machine[f"{run} команды и файлы, которые проверяет машина"] \
+        assert machine[f"проверка команды и файлы, которые проверяет машина"] \
             == str(quality["machine"]["run"])
-        judged = one(quality["checks"], "проверка", "проверки", "проверок")
-        assert machine[f"{judged} оценка содержания проверяющим"] == str(quality["checks"])
+        assert machine[f"проверка оценка содержания проверяющим"] == str(quality["checks"])
         assert machine["не пройдено"] == str(quality["failed"])
         # A machine check and the judgement of the checker are never one number.
         assert "Что проверила машина" in _text(_section(page, "sec-quality"))
@@ -915,3 +911,49 @@ class TestTheLookOfTheReport:
                   if re.match(r"#[0-9A-Fa-f]{6}$|rgba?\(", value.strip())}
         used = {re.sub(r"\s+", "", value).upper() for value in COLOUR.findall(report._CSS)}
         assert used and used <= tokens, used - tokens
+
+
+# ------------------------------------------------------------- in English
+
+
+@pytest.mark.english
+class TestTheReportInEnglish:
+    """The report in the primary language of the product. The snapshot is
+    Russian (the reference wording); the words of the report itself are
+    English, and only the owner's own data stays Russian."""
+
+    @pytest.fixture(scope="class")
+    def english(self, team):
+        return report.render_from(team["root"], TEAM, lang="en")
+
+    def test_the_title_and_the_headings(self, english):
+        assert "&lt;title&gt;" not in english
+        assert "<title>" in english and "&#x27;" in english or "team&#x27;s" in english or "team's" in english
+        assert '<html lang="en">' in english
+        heads = re.findall(r"<h2>(\d+)\. ([^<]+)</h2>", english)
+        assert heads[0] == ("1", "The goal of the project")
+        assert "Technical details" in english
+
+    def test_the_words_of_the_page_carry_no_cyrillic_outside_the_owner_data(self, english):
+        # The stages, the goal, the descriptions and the remarks are the
+        # owner's own words and stay Russian; everything the report says
+        # is English.
+        own = [escape(TITLES[t]) for t in TITLES] + [
+            escape("Отчётный проект"), escape("Подготовить отчёт для руководителя"),
+            escape("Собрать данные за квартал"), escape("Проверить отчёт"),
+            escape("нет оценок"), escape("оценок по-прежнему нет"),
+            escape("вероятности")]
+        text = english
+        # The longest first: a short phrase could eat half of a long one.
+        for owner_word in sorted(own, key=len, reverse=True):
+            text = text.replace(owner_word, "")
+        cyrillic = sorted(set(re.findall(r"[\u0400-\u04ff]+", text)))
+        assert not cyrillic, cyrillic[:8]
+
+    def test_the_sections_and_the_check_verdicts(self, english):
+        assert "The check was not passed" in english
+        assert "A report of the team's work" in english
+        assert "Contents" in english
+        assert "The team and the run" in english
+        assert "Technical details" in english
+        assert re.search(r"not one number here is an estimate", english, re.I)

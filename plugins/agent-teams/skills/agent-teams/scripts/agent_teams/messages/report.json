@@ -1,0 +1,834 @@
+{
+  "report.header.kind": {
+    "en": "A report of the team's work",
+    "ru": "Отчёт о работе команды"
+  },
+  "report.header.state": {
+    "en": "State of the work",
+    "ru": "Состояние работы"
+  },
+  "report.header.made_at": {
+    "en": "The report was written",
+    "ru": "Отчёт составлен"
+  },
+  "report.header.zone": {
+    "en": "Every time in this report is shown in the zone {zone}.",
+    "ru": "Время в отчёте указано в часовом поясе {zone}."
+  },
+  "report.header.contents": {
+    "en": "Contents",
+    "ru": "Содержание"
+  },
+  "report.header.title": {
+    "en": "A report of the team's work: {name}",
+    "ru": "Отчёт о работе команды: {name}"
+  },
+  "report.footer": {
+    "en": "This report was written from the records the system kept while the team worked. Not one number here is an estimate or an addition of its own.",
+    "ru": "Отчёт составлен по записям, которые система вела во время работы команды. Ни одно число здесь не оценено и не добавлено от себя."
+  },
+  "report.money.reliability.none": {
+    "en": "All the spend is known.",
+    "ru": "Все расходы известны."
+  },
+  "report.money.reliability": {
+    "en": {
+      "one": "The price of {n} record is unknown: it is not counted.",
+      "other": "The price of {n} records is unknown: they are not counted."
+    },
+    "ru": {
+      "one": "Цена {n} записи неизвестна: она не учтена.",
+      "few": "Цена {n} записей неизвестна: они не учтены.",
+      "other": "Цена {n} записей неизвестна: они не учтены."
+    }
+  },
+  "report.money.note": {
+    "en": {
+      "one": "and the price of {n} more record is unknown",
+      "other": "and the price of {n} more records is unknown"
+    },
+    "ru": {
+      "one": "и ещё цена {n} записи неизвестна",
+      "few": "и ещё цена {n} записей неизвестна",
+      "other": "и ещё цена {n} записей неизвестна"
+    }
+  },
+  "report.money.undefined": {
+    "en": "not defined",
+    "ru": "не определена"
+  },
+  "report.money.none_yet": {
+    "en": "There is no data yet.",
+    "ru": "Данных пока нет."
+  },
+  "report.price.estimated": {
+    "en": "an estimate from the price table",
+    "ru": "оценка по таблице цен"
+  },
+  "report.price.stored": {
+    "en": "the price of the moment of the work",
+    "ru": "цена на момент работы"
+  },
+  "report.price.unknown": {
+    "en": "unknown",
+    "ru": "неизвестно"
+  },
+  "report.check.none": {
+    "en": "The result has not been handed over for a check yet.",
+    "ru": "Результат ещё не передавался на проверку."
+  },
+  "report.check.passed": {
+    "en": "The check passed",
+    "ru": "Проверка пройдена"
+  },
+  "report.check.manual": {
+    "en": "Accepted by hand, without a check",
+    "ru": "Принято вручную, без проверки"
+  },
+  "report.check.failed": {
+    "en": "The check was not passed",
+    "ru": "Проверка не пройдена"
+  },
+  "report.result.none": {
+    "en": "The result has not been handed over yet.",
+    "ru": "Результат ещё не передавался."
+  },
+  "report.result.accepted": {
+    "en": "The accepted version of the result.",
+    "ru": "Принятая версия результата."
+  },
+  "report.result.intermediate": {
+    "en": "An intermediate result, not accepted yet.",
+    "ru": "Промежуточный результат, ещё не принят."
+  },
+  "report.result.times": {
+    "en": {
+      "one": " The result was handed over {n} time; the newest version is shown.",
+      "other": " The result was handed over {n} times; the newest version is shown."
+    },
+    "ru": {
+      "one": " Результат передавался {n} раз, показана последняя версия.",
+      "few": " Результат передавался {n} раза, показана последняя версия.",
+      "other": " Результат передавался {n} раз, показана последняя версия."
+    }
+  },
+  "report.result.files": {
+    "en": " Files: {files}.",
+    "ru": " Файлы: {files}."
+  },
+  "report.result.empty": {
+    "en": " The result was handed over, but it holds no files: the executor prepared nothing.",
+    "ru": " Результат передан, но файлов в нём нет: исполнитель ничего не подготовил."
+  },
+  "report.checkpoint.started": {
+    "en": "started",
+    "ru": "Начата"
+  },
+  "report.checkpoint.submitted": {
+    "en": "handed over for a check",
+    "ru": "Передана на проверку"
+  },
+  "report.checkpoint.accepted": {
+    "en": "accepted",
+    "ru": "Принята"
+  },
+  "report.checkpoint.none": {
+    "en": "not started yet",
+    "ru": "ещё не начата"
+  },
+  "report.stage.executor": {
+    "en": "Executor",
+    "ru": "Исполнитель"
+  },
+  "report.stage.next": {
+    "en": "What comes next",
+    "ru": "Дальше"
+  },
+  "report.stage.expected": {
+    "en": "The expected result",
+    "ru": "Ожидаемый результат"
+  },
+  "report.stage.expected_none": {
+    "en": "no files were named",
+    "ru": "файлы не указаны"
+  },
+  "report.stage.done_so_far": {
+    "en": "What is done so far",
+    "ru": "Что уже сделано"
+  },
+  "report.stage.result": {
+    "en": "The result",
+    "ru": "Результат"
+  },
+  "report.stage.check": {
+    "en": "The check of the result",
+    "ru": "Проверка результата"
+  },
+  "report.stage.description": {
+    "en": "What has to be done",
+    "ru": "Что нужно сделать"
+  },
+  "report.stage.received": {
+    "en": "The result received",
+    "ru": "Полученный результат"
+  },
+  "report.stage.duration": {
+    "en": "How long it took",
+    "ru": "Длительность"
+  },
+  "report.attention.remarks": {
+    "en": "The checker's remarks",
+    "ru": "Замечания проверяющего"
+  },
+  "report.attention.what": {
+    "en": "What happened",
+    "ru": "Что произошло"
+  },
+  "report.attention.why": {
+    "en": "Why it matters",
+    "ru": "Почему это важно"
+  },
+  "report.attention.tried": {
+    "en": "What the system did",
+    "ru": "Что система сделала"
+  },
+  "report.attention.action": {
+    "en": "What is needed from you",
+    "ru": "Что нужно от вас"
+  },
+  "report.attention.if_nothing": {
+    "en": "If nothing is done",
+    "ru": "Если ничего не делать"
+  },
+  "report.goal.with": {
+    "en": "The goal: {goal}",
+    "ru": "Цель: {goal}"
+  },
+  "report.goal.without": {
+    "en": "The goal of the project is not written in the team's brief.",
+    "ru": "Цель проекта не записана в задании команды."
+  },
+  "report.result.no_plan": {
+    "en": "There are no stages in the plan yet.",
+    "ru": "В плане пока нет задач."
+  },
+  "report.result.count": {
+    "en": "Stages in the plan: {total}. Done: {done}, in progress: {active}, needs attention: {attention}.",
+    "ru": "Этапов в плане: {total}. Завершено: {done}, выполняется: {active}, требует внимания: {attention}."
+  },
+  "report.result.made_by": {
+    "en": "What the team prepared",
+    "ru": "Что подготовила команда"
+  },
+  "report.result.no_files": {
+    "en": "no files in the result",
+    "ru": "файлов в результате нет"
+  },
+  "report.result.none_accepted": {
+    "en": "There are no accepted results yet.",
+    "ru": "Принятых результатов пока нет."
+  },
+  "report.result.trouble": {
+    "en": "What stood in the way",
+    "ru": "Что помешало"
+  },
+  "report.done.none": {
+    "en": "There are no accepted stages yet.",
+    "ru": "Принятых этапов пока нет."
+  },
+  "report.done.count": {
+    "en": "Done {done} of {total} stages.",
+    "ru": "Завершено {done} из {total} этапов."
+  },
+  "report.not_done.count": {
+    "en": "Stages not accepted: {n}.",
+    "ru": "Этапов не принято: {n}."
+  },
+  "report.not_done.all": {
+    "en": "All the stages are accepted.",
+    "ru": "Все этапы приняты."
+  },
+  "report.problem.stage": {
+    "en": "the stage \"{stage}\"",
+    "ru": "этап «{stage}»"
+  },
+  "report.problem.waits": {
+    "en": "waits for your decision",
+    "ru": "ждёт вашего решения"
+  },
+  "report.problems.by_kind": {
+    "en": "By kind: {kinds}.",
+    "ru": "По типам: {kinds}."
+  },
+  "report.problems.repeated": {
+    "en": "Came back more than once: {repeated}.",
+    "ru": "Повторялись: {repeated}."
+  },
+  "report.problems.repeated_times": {
+    "en": {
+      "one": "{n} time",
+      "other": "{n} times"
+    },
+    "ru": {
+      "one": "{n} раз",
+      "few": "{n} раза",
+      "other": "{n} раз"
+    }
+  },
+  "report.how_solved.none": {
+    "en": "There were no problems; there was nothing to deal with.",
+    "ru": "Проблем не было, решать было нечего."
+  },
+  "report.how_solved.system_did": {
+    "en": "The system {did}.",
+    "ru": "Система {did}."
+  },
+  "report.how_solved.saved": {
+    "en": "What is kept",
+    "ru": "Сохранено"
+  },
+  "report.how_solved.outcome": {
+    "en": "The outcome",
+    "ru": "Итог"
+  },
+  "report.how_solved.risk": {
+    "en": ". There is a risk of losing the result.",
+    "ru": ". Есть риск потери результата."
+  },
+  "report.quality.handed_over": {
+    "en": "handed over for a check",
+    "ru": "передано на проверку"
+  },
+  "report.quality.handed_over_note": {
+    "en": "results the executors handed over",
+    "ru": "результатов, которые исполнители сдали"
+  },
+  "report.quality.first_time": {
+    "en": "passed the first time",
+    "ru": "прошёл с первого раза"
+  },
+  "report.quality.first_time_note": {
+    "en": "without rework",
+    "ru": "без доработки"
+  },
+  "report.quality.reworked": {
+    "en": "rework",
+    "ru": "доработка"
+  },
+  "report.quality.reworked_note": {
+    "en": "results that had to be redone",
+    "ru": "результатов пришлось переделывать"
+  },
+  "report.quality.by_decision": {
+    "en": "accepted by a decision",
+    "ru": "принято решением"
+  },
+  "report.quality.by_decision_note": {
+    "en": "the team lead accepted these without a check",
+    "ru": "руководитель команды принял без проверки"
+  },
+  "report.quality.awaiting": {
+    "en": "still in check",
+    "ru": "Ещё на проверке"
+  },
+  "report.quality.awaiting_note": {
+    "en": "the checker's answer has not come back",
+    "ru": "ответ проверяющего не пришёл"
+  },
+  "report.quality.machine": {
+    "en": "What the machine checked",
+    "ru": "Что проверила машина"
+  },
+  "report.quality.machine_note": {
+    "en": "commands and files the machine checks",
+    "ru": "команды и файлы, которые проверяет машина"
+  },
+  "report.quality.machine_none": {
+    "en": "There were no machine checks: the criteria of these stages are checked by a person or the checker.",
+    "ru": "Машинных проверок не было: критерии этих задач проверяет человек или проверяющий."
+  },
+  "report.quality.judged": {
+    "en": "What the checker judged",
+    "ru": "Что оценил проверяющий"
+  },
+  "report.quality.judged_note": {
+    "en": "the checker's judgement of the content",
+    "ru": "оценка содержания проверяющим"
+  },
+  "report.quality.judged_none": {
+    "en": "There were no checks yet.",
+    "ru": "Проверок ещё не было."
+  },
+  "report.quality.checks_passed": {
+    "en": "passed",
+    "ru": "пройдено"
+  },
+  "report.quality.checks_failed": {
+    "en": "not passed",
+    "ru": "не пройдено"
+  },
+  "report.quality.check_machine": {
+    "en": "check",
+    "ru": "проверка"
+  },
+  "report.quality.in_order": {
+    "en": "The checks in their order",
+    "ru": "Проверки по порядку"
+  },
+  "report.quality.in_order_aria": {
+    "en": {
+      "one": "The checks in their order: {n} check",
+      "other": "The checks in their order: {n} checks"
+    },
+    "ru": {
+      "one": "Проверки по порядку: {n} проверка",
+      "few": "Проверки по порядку: {n} проверки",
+      "other": "Проверки по порядку: {n} проверок"
+    }
+  },
+  "report.quality.mark_title": {
+    "en": {
+      "one": "{when} · {task}, attempt {n}: passed",
+      "other": "{when} · {task}, attempt {n}: passed"
+    },
+    "ru": {
+      "one": "{when} · {task}, попытка {n}: пройдена",
+      "few": "{when} · {task}, попытка {n}: пройдена",
+      "other": "{when} · {task}, попытка {n}: пройдена"
+    }
+  },
+  "report.quality.mark_title_failed": {
+    "en": {
+      "one": "{when} · {task}, attempt {n}: not passed",
+      "other": "{when} · {task}, attempt {n}: not passed"
+    },
+    "ru": {
+      "one": "{when} · {task}, попытка {n}: не пройдена",
+      "few": "{when} · {task}, попытка {n}: не пройдена",
+      "other": "{when} · {task}, попытка {n}: не пройдена"
+    }
+  },
+  "report.quality.empty_result": {
+    "en": "Accepted without a single file: {tasks}. The executor prepared nothing.",
+    "ru": "Принято без единого файла: {tasks}. Исполнитель ничего не подготовил."
+  },
+  "report.quality.problems_found": {
+    "en": "The faults that were found",
+    "ru": "Найденные недостатки"
+  },
+  "report.quality.no_remark": {
+    "en": "no remark was recorded",
+    "ru": "замечаний не записано"
+  },
+  "report.quality.shown_newest": {
+    "en": "The newest {shown} of {total} are shown.",
+    "ru": "Показаны последние {shown} из {total}."
+  },
+  "report.quality.still_waiting": {
+    "en": "Still waiting for a check",
+    "ru": "Ещё ждут проверки"
+  },
+  "report.cost.spent": {
+    "en": "spent",
+    "ru": "потрачено"
+  },
+  "report.cost.budget": {
+    "en": "budget",
+    "ru": "бюджет"
+  },
+  "report.cost.left": {
+    "en": "left",
+    "ru": "осталось"
+  },
+  "report.cost.per_task": {
+    "en": "on average per stage",
+    "ru": "в среднем на задачу"
+  },
+  "report.cost.per_task_note": {
+    "en": "over the stages that have begun",
+    "ru": "по задачам, которые уже начались"
+  },
+  "report.cost.per_result": {
+    "en": "the price of an accepted result",
+    "ru": "цена принятого результата"
+  },
+  "report.cost.per_result_note": {
+    "en": "the spend on every attempt, rework included",
+    "ru": "расходы на все попытки, включая доработки"
+  },
+  "report.cost.limit": {
+    "en": "the limit of one stage",
+    "ru": "лимит одной задачи"
+  },
+  "report.cost.limit_note": {
+    "en": "a new attempt of the stage does not start past this sum",
+    "ru": "после этой суммы новая попытка задачи не начнётся"
+  },
+  "report.cost.spent_undefined": {
+    "en": "Spent: not defined. {state}",
+    "ru": "Потрачено: не определена. {state}"
+  },
+  "report.cost.share": {
+    "en": "Spent {share}% of the budget; the board warns from {warn}%.",
+    "ru": "Израсходовано {share}% бюджета, предупреждение с {warn}% бюджета."
+  },
+  "report.cost.over_limit": {
+    "en": "The limit of one stage ({limit}) is spent: {tasks}.",
+    "ru": "Лимит одной задачи ({limit}) исчерпан: {tasks}."
+  },
+  "report.cost.by_task": {
+    "en": "By stage",
+    "ru": "По этапам"
+  },
+  "report.cost.by_role": {
+    "en": "By specialist",
+    "ru": "По специалистам"
+  },
+  "report.time.started": {
+    "en": "The work began",
+    "ru": "Работа началась"
+  },
+  "report.time.finished": {
+    "en": "The work finished",
+    "ru": "Работа завершена"
+  },
+  "report.time.goes_on": {
+    "en": "The work is still going",
+    "ru": "Работа ещё идёт"
+  },
+  "report.time.current_state": {
+    "en": "current state: {state}",
+    "ru": "текущее состояние: {state}"
+  },
+  "report.time.no_state": {
+    "en": "no data",
+    "ru": "нет данных"
+  },
+  "report.time.took": {
+    "en": "the work took {duration}",
+    "ru": "работа заняла {duration}"
+  },
+  "report.time.in_work": {
+    "en": "in work {duration}",
+    "ru": "в работе {duration}"
+  },
+  "report.time.duration": {
+    "en": "Duration",
+    "ru": "Продолжительность"
+  },
+  "report.time.stage": {
+    "en": "Stage",
+    "ru": "Этап"
+  },
+  "report.time.busy_with": {
+    "en": "What the stage was busy with",
+    "ru": "Чем был занят этап"
+  },
+  "report.time.worked": {
+    "en": "Time in work",
+    "ru": "Время в работе"
+  },
+  "report.time.open_span": {
+    "en": "A stretch of time that has not ended yet is counted up to the moment this report was written.",
+    "ru": "Отрезок времени, который ещё не закончился, считается до момента составления отчёта."
+  },
+  "report.time.no_records": {
+    "en": "there are no records of time",
+    "ru": "записей о времени нет"
+  },
+  "report.time.span": {
+    "en": "{text}: from {from}{for}",
+    "ru": "{text}: с {from}{for}"
+  },
+  "report.time.span_for": {
+    "en": ", {duration}",
+    "ru": ", {duration}"
+  },
+  "report.team.none": {
+    "en": "There are no specialists yet: the plan is not formed.",
+    "ru": "Специалистов пока нет: план ещё не сформирован."
+  },
+  "report.team.doing": {
+    "en": "Working on now",
+    "ru": "Текущая работа"
+  },
+  "report.team.contribution": {
+    "en": "Contribution",
+    "ru": "Вклад"
+  },
+  "report.team.checks_done": {
+    "en": "Checks made: {n}",
+    "ru": "Проверок выполнено: {n}"
+  },
+  "report.team.accepted_by_check": {
+    "en": ", accepted by a check: {n}",
+    "ru": ", принято по проверке: {n}"
+  },
+  "report.team.share": {
+    "en": "done {done} of {total}",
+    "ru": "завершено {done} из {total}"
+  },
+  "report.team.as_role": {
+    "en": " (as {role})",
+    "ru": " (как {role})"
+  },
+  "report.team.checker_note": {
+    "en": "A result the team lead accepted by their own decision does not count as a check.",
+    "ru": "Результат, принятый руководителем своим решением, в счёт проверок не входит."
+  },
+  "report.team.worked": {
+    "en": "Time in work",
+    "ru": "Время в работе"
+  },
+  "report.history.no_events": {
+    "en": "There were no events yet.",
+    "ru": "Событий пока не было."
+  },
+  "report.history.when_not_recorded": {
+    "en": "the time was not recorded",
+    "ru": "время не записано"
+  },
+  "report.tech.team_and_run": {
+    "en": "The team and the run",
+    "ru": "Команда и запуск"
+  },
+  "report.tech.team_id": {
+    "en": "Team identifier",
+    "ru": "Идентификатор команды"
+  },
+  "report.tech.project_dir": {
+    "en": "Project directory",
+    "ru": "Каталог проекта"
+  },
+  "report.tech.run_id": {
+    "en": "Run identifier",
+    "ru": "Идентификатор запуска"
+  },
+  "report.tech.run_status": {
+    "en": "Run status",
+    "ru": "Статус запуска"
+  },
+  "report.tech.level": {
+    "en": "Level of data",
+    "ru": "Уровень данных"
+  },
+  "report.tech.integration": {
+    "en": "Merging the results",
+    "ru": "Объединение результатов"
+  },
+  "report.tech.branch": {
+    "en": "Merge branch",
+    "ru": "Ветка объединения"
+  },
+  "report.tech.base_commit": {
+    "en": "Merge base",
+    "ru": "База объединения"
+  },
+  "report.tech.commit": {
+    "en": "The result of the merge",
+    "ru": "Результат объединения"
+  },
+  "report.tech.merged": {
+    "en": "Merged commits",
+    "ru": "Объединённые коммиты"
+  },
+  "report.tech.conflict": {
+    "en": "A clash while merging",
+    "ru": "Противоречие при объединении"
+  },
+  "report.tech.stages": {
+    "en": "Stages",
+    "ru": "Этапы"
+  },
+  "report.tech.stages_none": {
+    "en": "There are no stages in the plan yet.",
+    "ru": "В плане пока нет задач."
+  },
+  "report.tech.stage_id": {
+    "en": "Identifier",
+    "ru": "Идентификатор"
+  },
+  "report.tech.stage_title": {
+    "en": "Title",
+    "ru": "Название"
+  },
+  "report.tech.stage_status": {
+    "en": "Status",
+    "ru": "Статус"
+  },
+  "report.tech.stage_state": {
+    "en": "State",
+    "ru": "Состояние"
+  },
+  "report.tech.stage_assignee": {
+    "en": "Executor",
+    "ru": "Исполнитель"
+  },
+  "report.tech.stage_branch": {
+    "en": "Branch",
+    "ru": "Ветка"
+  },
+  "report.tech.stage_version": {
+    "en": "Version of the result",
+    "ru": "Версия результата"
+  },
+  "report.tech.config": {
+    "en": "Configuration",
+    "ru": "Конфигурация"
+  },
+  "report.tech.param": {
+    "en": "Parameter",
+    "ru": "Параметр"
+  },
+  "report.tech.value": {
+    "en": "Value",
+    "ru": "Значение"
+  },
+  "report.tech.value_unset": {
+    "en": "not set",
+    "ru": "не задано"
+  },
+  "report.tech.models": {
+    "en": "By model",
+    "ru": "По моделям"
+  },
+  "report.tech.model": {
+    "en": "Model",
+    "ru": "Модель"
+  },
+  "report.tech.provider": {
+    "en": "Provider",
+    "ru": "Поставщик"
+  },
+  "report.tech.records": {
+    "en": "Records",
+    "ru": "Записей"
+  },
+  "report.tech.tokens": {
+    "en": "Tokens: input / output",
+    "ru": "Токены: вход / выход"
+  },
+  "report.tech.cache": {
+    "en": "Cache: read / write",
+    "ru": "Кеш: чтение / запись"
+  },
+  "report.tech.price_1m": {
+    "en": "Price per 1M: input / output / cache",
+    "ru": "Цена за 1 млн: вход / выход / кеш"
+  },
+  "report.tech.spend": {
+    "en": "Spend",
+    "ru": "Расход"
+  },
+  "report.tech.price_quality": {
+    "en": "Price quality",
+    "ru": "Качество цены"
+  },
+  "report.tech.journal": {
+    "en": "The journal of events",
+    "ru": "Журнал событий"
+  },
+  "report.tech.journal_count": {
+    "en": "Records: {n}.",
+    "ru": "Записей: {n}."
+  },
+  "report.tech.seq": {
+    "en": "No.",
+    "ru": "№"
+  },
+  "report.tech.time": {
+    "en": "Time",
+    "ru": "Время"
+  },
+  "report.tech.event_type": {
+    "en": "Event type",
+    "ru": "Тип события"
+  },
+  "report.tech.stage_of_event": {
+    "en": "Stage",
+    "ru": "Этап"
+  },
+  "report.tech.actor": {
+    "en": "Actor (identifier)",
+    "ru": "Актор (идентификатор)"
+  },
+  "report.tech.entry": {
+    "en": "Entry",
+    "ru": "Запись"
+  },
+  "report.tech.no_events": {
+    "en": "There are no events yet.",
+    "ru": "Событий пока нет."
+  },
+  "report.section.sec_goal": {
+    "en": "The goal of the project",
+    "ru": "Цель проекта"
+  },
+  "report.section.sec_result": {
+    "en": "The final result",
+    "ru": "Итоговый результат"
+  },
+  "report.section.sec_done": {
+    "en": "What was done",
+    "ru": "Что выполнено"
+  },
+  "report.section.sec_not_done": {
+    "en": "What could not be done",
+    "ru": "Что не удалось выполнить"
+  },
+  "report.section.sec_problems": {
+    "en": "What problems came up",
+    "ru": "Какие проблемы возникали"
+  },
+  "report.section.sec_how_solved": {
+    "en": "How they were dealt with",
+    "ru": "Как они решались"
+  },
+  "report.section.sec_quality": {
+    "en": "The quality of the results",
+    "ru": "Качество результатов"
+  },
+  "report.section.sec_cost": {
+    "en": "The spend",
+    "ru": "Расходы"
+  },
+  "report.section.sec_time": {
+    "en": "How long it took",
+    "ru": "Время выполнения"
+  },
+  "report.section.sec_team": {
+    "en": "The team and what each one contributed",
+    "ru": "Состав команды и вклад специалистов"
+  },
+  "report.section.sec_history": {
+    "en": "The history of the stages",
+    "ru": "История этапов"
+  },
+  "report.section.sec_tech": {
+    "en": "Technical details",
+    "ru": "Технические подробности"
+  },
+  "report.tech.records_without_price": {
+    "en": {
+      "one": "{n} record without a price",
+      "other": "{n} records without a price"
+    },
+    "ru": {
+      "one": "{n} запись без цены",
+      "few": "{n} записи без цены",
+      "other": "{n} записей без цены"
+    }
+  },
+  "report.tech.no_price": {
+    "en": "the model is not in the price table",
+    "ru": "модели нет в таблице цен"
+  },
+  "report.cost.no_limit": {
+    "en": "no limit",
+    "ru": "нет предела"
+  },
+  "report.quality.machine_failed": {
+    "en": "failed",
+    "ru": "провалено"
+  }
+}

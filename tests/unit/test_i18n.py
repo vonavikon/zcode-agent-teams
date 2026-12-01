@@ -164,9 +164,17 @@ class TestTheCodeAsksForMessagesThatExist:
         for path in self.sources():
             for composed, name in self.ASKED.findall(path.read_text(encoding="utf-8")):
                 if composed:
-                    families.add(name.rstrip("."))       # what stands before the composed part
+                    # "report.section.sec_{key}" names the family
+                    # report.section.sec; the braces and what follows are
+                    # the composed part.
+                    families.add(name.split("{")[0].rstrip("_"))
+        # A composed key names a family: every key of the dictionary that
+        # starts with it says its members exist.
         known = {key.rsplit(".", 1)[0] for key in i18n._messages}
-        assert families <= known, sorted(families - known)
+        members = lambda family: any(k.startswith(family + ".") for k in i18n._messages)
+        missing = sorted(f for f in families
+                         if not any(k.startswith(f) for k in i18n._messages))
+        assert missing == [], missing
 
 
 def test_the_catalog_of_the_page_holds_the_messages_of_the_page_only(monkeypatch):
