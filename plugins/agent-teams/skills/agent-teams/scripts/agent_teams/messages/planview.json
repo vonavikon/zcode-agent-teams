@@ -1,0 +1,9 @@
+{
+  "planview.span.work": {"en": "work", "ru": "работа"},
+  "planview.span.check": {"en": "quality check", "ru": "проверка качества"},
+  "planview.span.fix": {"en": "rework after remarks", "ru": "доработка после замечаний"},
+  "planview.span.wait": {"en": "waiting in the queue", "ru": "ожидание в очереди"},
+  "planview.span.recovery": {"en": "recovery after a failure", "ru": "восстановление после сбоя"},
+  "planview.span.done": {"en": "done", "ru": "завершено"},
+  "planview.span.stopped": {"en": "stopped", "ru": "остановлено"}
+}

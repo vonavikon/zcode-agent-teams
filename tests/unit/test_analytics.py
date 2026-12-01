@@ -11,6 +11,10 @@ from __future__ import annotations
 
 import pytest
 
+import json
+import re
+
+from agent_teams import analytics, i18n, planview
 from agent_teams.analytics import (
     budget_view, integration_view, model_rows, quality_view, recovery_view)
 
@@ -416,3 +420,58 @@ class TestABookkeepingLine:
         view = recovery_view([task("a", "in_progress", restarts=1)], events)
         assert view["total"] == 1
         assert view["incidents"][0]["did"] == ["вернула задачу в очередь"]
+
+
+@pytest.mark.english
+class TestInEnglish:
+    """The same views in English: the primary language of the product."""
+
+    def test_the_stories_of_quality_and_budget(self):
+        tasks = [{"id": "a", "title": "Assess risks", "status": "completed",
+                  "submitted_at": "2026-11-25T09:00:00.000Z"}]
+        attempts = [{"task_id": "a", "verdict": "fail", "attempt": 1,
+                     "created_at": "2026-11-25T09:10:00.000Z", "feedback": "no numbers"}]
+        quality = analytics.quality_view(tasks, attempts, set())
+        assert quality["story"] == ("The checked result did not pass the check "
+                                    "the first time.")
+        budget = analytics.budget_view({"usd": 5.0}, {"budget_usd": 10.0}, tasks)
+        assert budget["story"] == "The project was given $10.00. Spent $5.00. $5.00 left."
+
+    def test_the_story_of_problems_and_the_integration(self):
+        recovery = analytics.recovery_view([], {}, {"state": "ok"})
+        assert recovery["story"] == ("There were no problems: no executor lost touch, "
+                                     "no check sent a result back.")
+        view = analytics.integration_view(
+            [{"status": "completed"}, {"status": "pending"}], {"status": "active"}, [])
+        assert view["story"] == ("Accepted 1 of 2 results. The merge starts when all "
+                                 "of them are accepted.")
+        assert [s["title"] for s in view["steps"]] == [
+            "The results are accepted", "The results are merged",
+            "The changes are applied to the project"]
+
+    def test_a_view_carries_no_cyrillic_letter(self):
+        tasks = [{"id": "a", "title": "Assess risks", "status": "blocked",
+                  "blocked_reason": "verification limit reached",
+                  "verification_failures": 2,
+                  "submitted_at": "2026-11-25T09:00:00.000Z"}]
+        events = {"a": [{"seq": 1, "ts": "2026-11-25T09:00:00.000Z", "type": "verification_failed",
+                         "title": "The check was not passed", "kind": "problem"}]}
+        views = [
+            analytics.quality_view(tasks, [], set()),
+            analytics.recovery_view(tasks, events, {"state": "limit", "spent_text": "$1.00"}),
+            analytics.integration_view(tasks, {"status": "active"}, []),
+            analytics.budget_view({"usd": 1.0}, {"budget_usd": 1.0}, tasks),
+            analytics.model_rows([{"provider": None, "model": None, "input_tokens": 1}]),
+        ]
+        for view in views:
+            assert not re.search("[\u0400-\u04ff]", json.dumps(view, ensure_ascii=False))
+
+    def test_the_spans_of_the_timeline(self):
+        assert planview.span_text("work") == "work"
+        assert planview.span_text("check") == "quality check"
+        assert planview.span_text("fix") == "rework after remarks"
+
+    @pytest.mark.parametrize("n, english", [(1, "1 executor"), (2, "2 executors"),
+                                            (5, "5 executors")])
+    def test_the_executors_of_a_comparison(self, n, english):
+        assert i18n.t("analytics.benchmark.executors", n=n) == english

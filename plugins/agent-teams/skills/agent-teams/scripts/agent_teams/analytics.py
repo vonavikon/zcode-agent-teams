@@ -12,20 +12,10 @@ rules run through all of it:
 """
 from __future__ import annotations
 
+from . import i18n
 from .observability import cost_of, price_per_1m
-from .viewmodel import parse_time
 
 MACHINE_TYPES = ("test", "file_check", "security_check")
-# The states of a team against its budget, decided from the same rule as
-# the engine's (engine.op_budget).
-BUDGET_STATE_TEXT = {
-    "none": "Бюджет не согласован: расходы считаются, предел не установлен.",
-    "ok": "Расходы в пределах бюджета.",
-    "warning": "Бюджет почти израсходован: новых задач может не хватить.",
-    "limit": "Бюджет израсходован. Новые задачи не запускаются, пока руководитель "
-             "команды не увеличит предел. Уже работающие исполнители не останавливаются.",
-}
-
 
 # How much of a long history travels with one snapshot (v2.1 spec 21):
 # the newest, and a count of the rest.
@@ -34,10 +24,7 @@ PROBLEM_LIMIT = 50
 INCIDENT_LIMIT = 50
 
 
-def _money(value: float | None) -> str:
-    if value is None:
-        return "не согласован"
-    return f"${value:,.2f}" if value >= 0.01 or value == 0 else f"${value:.6f}"
+_money = i18n.money
 
 
 # ---------------------------------------------------------------- quality (10)
@@ -129,38 +116,29 @@ def quality_view(tasks: list[dict], attempts: list[dict],
 
     total = len(judged)
     if not handed:
-        story = "Результаты ещё не передавались на проверку."
+        story = i18n.t("analytics.quality.story.handed_none")
     elif total == 0:
         if checks:
-            story = "Ни один результат не прошёл проверку с первого раза."
+            story = i18n.t("analytics.quality.story.no_first_time")
         elif len(by_decision) == len(handed):
-            story = "Результаты не проверялись."
+            story = i18n.t("analytics.quality.story.not_checked")
         else:
-            story = "Результаты переданы на проверку, её ответ ещё не пришёл."
+            story = i18n.t("analytics.quality.story.awaited")
     elif total == 1:
-        story = ("1 результат прошёл проверку с первого раза." if first_time
-                 else "Проверенный результат не прошёл проверку с первого раза.")
+        story = (i18n.t("analytics.quality.story.one_first") if first_time
+                 else i18n.t("analytics.quality.story.one_failed"))
     elif len(first_time) == total:
-        story = (f"Все {total} "
-                 + _one_of(total, "результат прошёл", "результата прошли", "результатов прошли")
-                 + " проверку с первого раза.")
+        story = i18n.t("analytics.quality.story.all_first", n=total)
     else:
-        story = (f"{len(first_time)} из {total} результатов прошли проверку с первого раза."
-                 + (f" Ещё {len(reworked)} "
-                    + _one_of(len(reworked), "результат пришлось переделать",
-                              "результата пришлось переделать", "результатов пришлось переделать") + "."
-                    if reworked else ""))
+        story = i18n.t("analytics.quality.story.some_first",
+                       first=len(first_time), total=total)
+        if reworked:
+            story += i18n.t("analytics.quality.story.reworked", n=len(reworked))
     if handed and by_decision:
-        story += (f" {len(by_decision)} "
-                  + _one_of(len(by_decision), "результат принят", "результата приняты",
-                            "результатов приняты")
-                  + " решением руководителя команды, без проверки.")
+        story += i18n.t("analytics.quality.story.by_decision", n=len(by_decision))
     empty = list(empty or [])
     if empty:
-        story += (f" {len(empty)} "
-                  + _one_of(len(empty), "результат принят без единого файла",
-                            "результата приняты без единого файла",
-                            "результатов приняты без единого файла") + ".")
+        story += i18n.t("analytics.quality.story.empty", n=len(empty))
     return {
         "handed_over": len(handed), "checks": len(checks),
         "passed": passed, "failed": failed,
@@ -175,14 +153,6 @@ def quality_view(tasks: list[dict], attempts: list[dict],
         "story": story,
     }
 
-
-def _one_of(n: int, one: str, few: str, many: str) -> str:
-    last, tenth = n % 10, n % 100
-    if last == 1 and tenth != 11:
-        return one
-    if last in (2, 3, 4) and tenth not in (12, 13, 14):
-        return few
-    return many
 
 
 # ------------------------------------------------------------------ budget (11)
@@ -226,22 +196,25 @@ def budget_view(cost: dict, config: dict, tasks: list[dict]) -> dict:
     usd_per_result = round(spent / len(accepted), 6) if accepted and spent else None
 
     if state == "none":
-        story = (f"Потрачено {_money(spent)}." if spent or unknown
-                 else "Расходов пока нет.") + " " + BUDGET_STATE_TEXT["none"]
+        story = ((i18n.t("analytics.budget.story.none_spent", money=_money(spent))
+                  if spent or unknown else i18n.t("analytics.budget.story.none_empty"))
+                 + " " + i18n.t("analytics.budget.state.none"))
         if unknown:
-            story += f" Цена {unknown} записей об использовании неизвестна и в сумму не входит."
+            story += i18n.t("analytics.budget.story.unknown_price", n=unknown)
     else:
         left = max(0.0, round(budget - spent, 6))
-        story = f"На проект выделено {_money(budget)}. Потрачено {_money(spent)}. Осталось {_money(left)}."
+        story = i18n.t("analytics.budget.story.head", budget=_money(budget),
+                       spent=_money(spent), left=_money(left))
         if state != "ok":
-            story += " " + BUDGET_STATE_TEXT[state]
+            story += " " + i18n.t(f"analytics.budget.state.{state}")
         if unknown:
-            story += " Предел считается по известным расходам: цена части записей неизвестна."
+            story += i18n.t("analytics.budget.story.partial")
     return {
         "budget_usd": budget, "per_task_usd": per_task, "warn_ratio": ratio,
         "spent_usd": spent, "remaining_usd": (max(0.0, round(budget - spent, 6))
                                               if budget is not None else None),
-        "spent_text": _money(spent) if (spent or not unknown) else "не определена",
+        "spent_text": (_money(spent) if (spent or not unknown)
+                       else i18n.t("analytics.money.undefined")),
         "unknown_records": unknown,
         "complete": cost.get("complete", True),
         "state": state, "share": round(spent / budget, 4) if budget else None,
@@ -250,9 +223,10 @@ def budget_view(cost: dict, config: dict, tasks: list[dict]) -> dict:
         "unknown_by_task": cost.get("unknown_by_task") or {},
         "unknown_by_role": cost.get("unknown_by_role") or {},
         "usd_per_task": usd_per_task, "usd_per_result": usd_per_result,
-        "per_task_text": _money(usd_per_task) if usd_per_task is not None else "не определена",
+        "per_task_text": (_money(usd_per_task) if usd_per_task is not None
+                          else i18n.t("analytics.money.undefined")),
         "per_result_text": (_money(usd_per_result) if usd_per_result is not None
-                            else "не определена"),
+                            else i18n.t("analytics.money.undefined")),
         "story": story,
     }
 
@@ -266,7 +240,8 @@ def model_rows(usage: list[dict]) -> list[dict]:
     """
     rows: dict[tuple, dict] = {}
     for record in usage:
-        key = (record.get("provider") or "не указан", record.get("model") or "не указана")
+        key = (record.get("provider") or i18n.t("analytics.models.provider_unset"),
+               record.get("model") or i18n.t("analytics.models.model_unset"))
         row = rows.get(key)
         if row is None:
             row = rows[key] = {"provider": key[0], "model": key[1], "records": 0,
@@ -291,24 +266,20 @@ def model_rows(usage: list[dict]) -> list[dict]:
 
 # ------------------------------------------------------- problems and recovery (12)
 
-# The events of the journal that are problems, and what each is about.
+# The events of the journal that are problems. The value is the kind of
+# the problem; the title of a kind is the message of its key.
 _PROBLEMS = {
-    "agent_timeout": ("executor", "Исполнитель перестал отвечать"),
-    "agent_failed": ("executor", "Исполнитель перестал отвечать"),
-    "verification_failed": ("check", "Результат не прошёл проверку"),
-    "verify_fail": ("check", "Результат не прошёл проверку"),
-    "workspace_conflict": ("contradiction", "Обнаружены противоречия"),
-    "task_blocked": ("blocked", "Задача остановлена"),
-    "round_limit": ("blocked", "Задача остановлена"),
+    "agent_timeout": "executor", "agent_failed": "executor",
+    "verification_failed": "check", "verify_fail": "check",
+    "workspace_conflict": "contradiction", "task_blocked": "blocked",
+    "round_limit": "blocked",
 }
 PROBLEM_EVENTS = frozenset(_PROBLEMS)
-_PROBLEM_TEXT = {
-    "executor": "Исполнитель перестал отвечать",
-    "check": "Результат не прошёл проверку",
-    "contradiction": "Обнаружены противоречия",
-    "blocked": "Задача остановлена",
-    "budget": "Бюджет исчерпан",
-}
+
+
+def _problem_text(kind: str) -> str:
+    """The title of a kind of problem, in the language of the context."""
+    return i18n.t(f"analytics.problem.{kind}")
 
 
 def recovery_view(tasks: list[dict], events_by_task: dict[str, list[dict]],
@@ -344,78 +315,78 @@ def recovery_view(tasks: list[dict], events_by_task: dict[str, list[dict]],
             # What the owner cannot lose is said out loud (spec 12).
             saved = None
             if task.get("metadata", {}).get("quarantine_dir"):
-                saved = "рабочая область прежней попытки лежит в архиве"
-            elif kind[0] == "check":
-                saved = "сданная версия результата и замечания сохранены"
-            elif kind[0] == "blocked":
-                saved = "вся сделанная работа сохранена"
-            elif kind[0] == "contradiction":
-                saved = "исходные результаты сохранены"
+                saved = i18n.t("analytics.recovery.saved.quarantine")
+            elif kind == "check":
+                saved = i18n.t("analytics.recovery.saved.check")
+            elif kind == "blocked":
+                saved = i18n.t("analytics.recovery.saved.blocked")
+            elif kind == "contradiction":
+                saved = i18n.t("analytics.recovery.saved.contradiction")
             if any(e["type"] == "task_released" for e in what_followed):
-                did.append("вернула задачу в очередь")
+                did.append(i18n.t("analytics.recovery.did.released"))
             if task.get("metadata", {}).get("quarantine_dir"):
-                did.append("сохранила рабочую область исполнителя в архиве")
-            if kind[0] == "check":
-                did.append("передала замечания проверяющего исполнителю")
-            if kind[0] == "blocked":
-                did.append("остановила задачу и сохранила всю сделанную работу")
-            if kind[0] == "contradiction":
-                did.append("остановила работу до начала, исходные результаты сохранены")
+                did.append(i18n.t("analytics.recovery.did.quarantine"))
+            if kind == "check":
+                did.append(i18n.t("analytics.recovery.did.remarks"))
+            if kind == "blocked":
+                did.append(i18n.t("analytics.recovery.did.blocked"))
+            if kind == "contradiction":
+                did.append(i18n.t("analytics.recovery.did.contradiction"))
             # What came of it is read from what followed at once, not from
             # the state of the task now: a result that was reworked and
             # handed in again was dealt with, whatever happened later.
             later_types = [e["type"] for e in events if e["seq"] > item["seq"]]
-            if kind[0] == "check" and any(t in ("task_submitted", "verification_passed",
+            if kind == "check" and any(t in ("task_submitted", "verification_passed",
                                                 "task_completed") for t in later_types):
-                outcome, human_needed, risk = \
-                    "исполнитель доработал результат и передал его снова", False, False
-            elif kind[0] == "executor" and "task_claimed" in later_types:
+                outcome = i18n.t("analytics.recovery.outcome.reworked")
+                human_needed, risk = False, False
+            elif kind == "executor" and "task_claimed" in later_types:
                 # Who continued the work is the executor who claimed it
                 # next, by name.
                 claim = next(e for e in events
                              if e["seq"] > item["seq"] and e["type"] == "task_claimed")
                 continued_by = claim.get("specialist") or None
-                outcome = ("задачу продолжил " + continued_by if continued_by
-                           else "задача запущена заново")
+                outcome = (i18n.t("analytics.recovery.outcome.continued", name=continued_by)
+                           if continued_by
+                           else i18n.t("analytics.recovery.outcome.restarted"))
                 human_needed, risk = False, False
             else:
                 status = task["status"]
                 human_needed = status == "blocked"
                 if status == "completed":
-                    outcome, risk = "результат принят", False
+                    outcome, risk = i18n.t("analytics.recovery.outcome.accepted"), False
                 elif human_needed:
-                    outcome, risk = "нужна помощь: задача остановлена", \
-                        bool(task.get("restarts") or task.get("verification_failures"))
+                    outcome = i18n.t("analytics.recovery.outcome.needs_help")
+                    risk = bool(task.get("restarts") or task.get("verification_failures"))
                 elif status in ("in_progress", "awaiting_verification"):
-                    outcome, risk = "работа продолжается", False
+                    outcome, risk = i18n.t("analytics.recovery.outcome.goes_on"), False
                 else:
-                    outcome, risk = "задача ожидает в очереди", False
+                    outcome, risk = i18n.t("analytics.recovery.outcome.queued"), False
             incidents.append({
-                "task": task["title"], "kind": kind[0], "title": kind[1],
+                "task": task["title"], "kind": kind, "title": _problem_text(kind),
                 "when": item.get("ts"), "detail": item.get("detail", ""),
                 "affected": task["title"],
-                "did": did or ["зафиксировала событие"],
+                "did": did or [i18n.t("analytics.recovery.did.recorded")],
                 "saved": saved,
                 "risk_of_loss": risk,
                 "human_needed": human_needed,
-                "action": ("Разрешите ещё одну попытку либо снимите задачу." if human_needed
-                           else "Ничего не требуется: система продолжает сама."),
+                "action": (i18n.t("analytics.recovery.action.needs_help") if human_needed
+                           else i18n.t("analytics.recovery.action.nothing")),
                 "outcome": outcome,
             })
     if budget is not None and budget.get("state") == "limit":
         # Not in the journal: the engine refuses the start and writes
         # nothing. It is still the problem the owner has to answer.
         incidents.append({
-            "task": None, "kind": "budget", "title": _PROBLEM_TEXT["budget"],
-            "when": None, "detail": "Новые задачи не запускаются.",
-            "affected": "запуск новых задач",
-            "did": ["остановила запуск новых задач",
-                    "не трогает исполнителей, которые уже работают"],
-            "saved": "все сделанные результаты сохранены",
+            "task": None, "kind": "budget", "title": _problem_text("budget"),
+            "when": None, "detail": i18n.t("analytics.recovery.budget.detail"),
+            "affected": i18n.t("analytics.recovery.budget.affected"),
+            "did": [i18n.t("analytics.recovery.did.stopped_starts"),
+                    i18n.t("analytics.recovery.did.left_running")],
+            "saved": i18n.t("analytics.recovery.saved.budget"),
             "risk_of_loss": False, "human_needed": True,
-            "action": "Увеличьте бюджет, чтобы команда продолжила, "
-                      "или завершите работу с тем, что готово.",
-            "outcome": "нужна помощь: без нового бюджета работа не продолжится",
+            "action": i18n.t("analytics.recovery.action.budget"),
+            "outcome": i18n.t("analytics.recovery.outcome.needs_budget"),
         })
     # What waits for the owner comes first, the newest of it on top.
     incidents.sort(key=lambda i: (i["human_needed"], i["when"] or ""), reverse=True)
@@ -428,24 +399,25 @@ def recovery_view(tasks: list[dict], events_by_task: dict[str, list[dict]],
     open_now = [i for i in incidents if i["human_needed"]]
     resolved = [i for i in incidents if not i["human_needed"]]
     if not incidents:
-        story = "Проблем не было: ни один исполнитель не терял связь, ни одна проверка не вернула результат."
+        story = i18n.t("analytics.recovery.story.none")
     elif open_now:
         waiting = {i["task"] for i in open_now if i["task"]}
-        parts = [str(len(waiting)) + " "
-                 + _one_of(len(waiting), "задаче", "задачам", "задачам")] if waiting else []
+        parts = ([i18n.t("analytics.recovery.story.waiting", n=len(waiting))]
+                 if waiting else [])
         if any(i["kind"] == "budget" for i in open_now):
-            parts.append("бюджету")
-        story = f"Было проблем: {len(incidents)}. Сейчас нужна ваша помощь по " + " и ".join(parts) + "."
+            parts.append(i18n.t("analytics.recovery.story.and_budget"))
+        what = i18n.t("analytics.recovery.story.and").join(parts)
+        story = i18n.t("analytics.recovery.story.open", total=len(incidents), what=what)
     else:
-        story = (f"Было проблем: {len(incidents)}. Ни одна не ждёт вашего решения."
-                 if resolved else f"Было проблем: {len(incidents)}.")
+        story = (i18n.t("analytics.recovery.story.resolved", total=len(incidents))
+                 if resolved else i18n.t("analytics.recovery.story.count", total=len(incidents)))
     return {
         # The counts are over every incident; the list is the newest.
         "shown": len(incidents) if limit is None else min(len(incidents), limit),
         "more": 0 if limit is None else max(0, len(incidents) - limit),
         "incidents": incidents if limit is None else incidents[:limit],
         "total": len(incidents), "by_kind": by_kind,
-        "kinds": [{"kind": kind, "title": _PROBLEM_TEXT[kind], "count": by_kind[kind]}
+        "kinds": [{"kind": kind, "title": _problem_text(kind), "count": by_kind[kind]}
                   for kind in ("budget", "executor", "check", "contradiction", "blocked")
                   if kind in by_kind],
         "repeated": {task: n for task, n in repeated.items() if n > 1},
@@ -468,9 +440,13 @@ def integration_view(tasks: list[dict], run: dict | None, events: list[dict]) ->
     status = (run or {}).get("status", "active")
     # A clash between results, as the view model words it (a write
     # outside the allowed zone has the same event type and other words).
-    conflict = next((e for e in reversed(events) if e["type"] == "workspace_conflict"
-                     and (str(e.get("title") or "").startswith("Не удалось объединить")
-                          or "объединить" in str(e.get("detail") or ""))), None)
+    # A clash between results, as the view model words it. The event of a
+    # write outside the allowed zone has the same type and other words,
+    # so the one wanted here is the one titled as a clash of results.
+    clash_title = i18n.t("viewmodel.event.merge_failed.title")
+    conflict = next((e for e in reversed(events)
+                     if e["type"] == "workspace_conflict"
+                     and str(e.get("title") or "") == clash_title), None)
     if status == "finished":
         integrated = applied = True
     elif status == "apply_pending":
@@ -480,32 +456,36 @@ def integration_view(tasks: list[dict], run: dict | None, events: list[dict]) ->
     else:
         integrated = applied = False
     if not live:
-        state, story = "empty", "В плане пока нет задач."
+        state, story = "empty", i18n.t("analytics.integration.story.empty")
     elif applied:
-        state, story = "applied", "Финальная версия готова: изменения внесены в проект."
+        state, story = "applied", i18n.t("analytics.integration.story.applied")
     elif integrated:
-        state, story = "ready", ("Отдельные результаты объединены в один и проверены. "
-                                 "Осталось подтвердить применение изменений к проекту.")
+        state, story = "ready", i18n.t("analytics.integration.story.ready")
     elif status == "integration_failed":
         state = "conflict"
-        story = ("Не удалось объединить результаты. Исходные версии сохранены. "
-                 "Противоречие нужно разрешить и запустить объединение заново.")
+        story = i18n.t("analytics.integration.story.conflict")
     elif len(accepted) == len(live):
-        state, story = "collecting", "Все результаты приняты. Можно запускать объединение."
+        state, story = "collecting", i18n.t("analytics.integration.story.collecting_all")
     else:
         state = "collecting"
-        story = (f"Принято {len(accepted)} из {len(live)} результатов. "
-                 "Объединение начнётся, когда будут приняты все.")
+        story = i18n.t("analytics.integration.story.collecting",
+                       accepted=len(accepted), total=len(live))
     return {
         "state": state, "story": story,
         "accepted": len(accepted), "total": len(live),
         "steps": [
-            {"key": "accepted", "title": "Результаты приняты", "done": len(accepted) == len(live) and bool(live),
-             "text": f"{len(accepted)} из {len(live)}"},
-            {"key": "integrated", "title": "Результаты объединены", "done": integrated,
-             "text": "да" if integrated else "ещё нет"},
-            {"key": "applied", "title": "Изменения применены к проекту", "done": applied,
-             "text": "да" if applied else "ещё нет"},
+            {"key": "accepted", "title": i18n.t("analytics.integration.step.accepted"),
+             "done": len(accepted) == len(live) and bool(live),
+             "text": i18n.t("analytics.integration.step.count",
+                            accepted=len(accepted), total=len(live))},
+            {"key": "integrated", "title": i18n.t("analytics.integration.step.integrated"),
+             "done": integrated,
+             "text": i18n.t("analytics.integration.step.yes" if integrated
+                            else "analytics.integration.step.not_yet")},
+            {"key": "applied", "title": i18n.t("analytics.integration.step.applied"),
+             "done": applied,
+             "text": i18n.t("analytics.integration.step.yes" if applied
+                            else "analytics.integration.step.not_yet")},
         ],
         "conflict": {"title": conflict["title"], "detail": conflict.get("detail", ""),
                      "when": conflict.get("ts")} if conflict else None,
@@ -532,33 +512,36 @@ def benchmark_compare(name: str, teams: list[dict], this_team: str) -> dict:
     done = [t for t in rows if t.get("finished") and (t.get("duration_s") or 0) > 0]
     out = {"name": name, "rows": rows, "statement": None, "note": None}
     if not rows:
-        out["note"] = "Ни одна команда этого набора пока не записана."
+        out["note"] = i18n.t("analytics.benchmark.note.none")
         return out
     if len(done) < 2:
-        out["note"] = ("Сопоставимых измерений пока нет: нужно, чтобы завершились не меньше "
-                       "двух команд с одним набором задач. Оценки вместо измерений не показываются.")
+        out["note"] = i18n.t("analytics.benchmark.note.too_few")
         return out
     one = done[0]
     mine = next((t for t in done if t["team"] == this_team), done[-1])
     if mine is one:
-        out["note"] = "Это самая маленькая завершённая команда набора: с ней сравнивают остальные."
+        out["note"] = i18n.t("analytics.benchmark.note.reference")
         return out
     faster = 1 - mine["duration_s"] / one["duration_s"]
-    speed = ("за то же время" if abs(faster) < 0.02 else
-             f"на {round(abs(faster) * 100)}% {'быстрее' if faster > 0 else 'медленнее'}")
-    executors = f"{one['executors']} " + _one_of(one["executors"], "исполнителя", "исполнителей",
-                                                   "исполнителей")
-    sentence = (f"Команда из {mine['executors']} специалистов выполнила набор задач {speed}, "
-                f"чем команда из {executors}")
+    share = round(abs(faster) * 100)
+    speed = (i18n.t("analytics.benchmark.speed.same") if abs(faster) < 0.02 else
+             i18n.t("analytics.benchmark.speed.faster" if faster > 0
+                    else "analytics.benchmark.speed.slower", share=share))
+    executors = i18n.t("analytics.benchmark.executors", n=one["executors"])
+    sentence = i18n.t("analytics.benchmark.statement", mine=mine["executors"],
+                      speed=speed, executors=executors)
     if mine.get("cost_complete") and one.get("cost_complete") and one.get("spent_usd"):
         change = mine["spent_usd"] / one["spent_usd"] - 1
-        money = ("затраты не изменились" if abs(change) < 0.02 else
-                 f"затраты {'увеличились' if change > 0 else 'снизились'} на {round(abs(change) * 100)}%")
-        sentence += f", при этом {money}"
+        share = round(abs(change) * 100)
+        money = (i18n.t("analytics.benchmark.money.same") if abs(change) < 0.02 else
+                 i18n.t("analytics.benchmark.money.up" if change > 0
+                        else "analytics.benchmark.money.down", share=share))
+        sentence += i18n.t("analytics.benchmark.money_join") + money
     else:
-        sentence += "; затраты не сравнить: цена части записей неизвестна"
+        sentence += "; " + i18n.t("analytics.benchmark.money.unknown")
     if mine.get("judged") and one.get("judged"):
-        sentence += (f". С первого раза прошло {mine['first_time']} из {mine['judged']} "
-                     f"результатов против {one['first_time']} из {one['judged']}")
+        sentence += i18n.t("analytics.benchmark.quality",
+                           mine_first=mine["first_time"], mine_judged=mine["judged"],
+                           one_first=one["first_time"], one_judged=one["judged"])
     out["statement"] = sentence + "."
     return out
