@@ -124,10 +124,12 @@ class _Fields(dict):
         raise KeyError(f"the message has no field {name!r}")
 
 
-def t(key: str, **fields) -> str:
+def t(key: str, _form: str | None = None, **fields) -> str:
     """A message in the language of the context, its fields filled. A
     message of plural forms needs the number as ``n``: without one it is
-    a mistake of the caller, never a "None" shown to a reader."""
+    a mistake of the caller, never a "None" shown to a reader. ``_form``
+    overrides the form the number would choose (a fraction is a "few"
+    in Russian, which no number says by itself)."""
     try:
         texts = _messages[key]
     except KeyError:
@@ -139,7 +141,7 @@ def t(key: str, **fields) -> str:
     if isinstance(text, dict):
         if "n" not in fields:
             raise KeyError(f"the message {key!r} counts and needs the number n")
-        text = text.get(form(lang, fields["n"]), text.get("other"))
+        text = text.get(_form or form(lang, fields["n"]), text.get("other"))
     return text.format_map(_Fields(fields))
 
 
