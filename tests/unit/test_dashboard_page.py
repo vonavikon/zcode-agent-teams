@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from agent_teams import viewmodel
+from agent_teams import i18n, viewmodel
 
 DASH = Path(__file__).resolve().parents[2] / \
     "plugins/agent-teams/skills/agent-teams/scripts/agent_teams/dashboard"
@@ -1286,17 +1286,18 @@ class TestEveryStateAndTheEmptyStates:
     MARK = '<svg class="i"'
 
     def test_every_state_of_a_stage_has_its_word_and_its_mark(self):
-        for number, (_key, view) in enumerate(viewmodel.TASK_STATE.items()):
-            label = view["label"]
-            stage = task(title=f"Этап {number}", state=label, state_hint=view["hint"],
+        for number, (key, view) in enumerate(viewmodel.TASK_STATE.items()):
+            label = i18n.t(f"viewmodel.task_state.{key}.label")
+            stage = task(title=f"Этап {number}", state=label,
+                         state_hint=i18n.t(f"viewmodel.task_state.{key}.hint"),
                          kind=view["kind"], icon=view["icon"], active=view["kind"] == "busy")
             specialist = agent(tasks=[{"id": "a", "title": stage["title"], "state": label,
-                                       "kind": view["kind"]}])
+                                       "kind": view["kind"], "icon": view["icon"]}])
             snap = snapshot(tasks=[stage], agents=[specialist])
             dom = run("render", [snap])["dom"]
             row = dom["planList"]["html"]
             assert f'class="stage {view["kind"]}"' in row, label
-            assert view["hint"] in row and self.MARK in row, label
+            assert i18n.t(f"viewmodel.task_state.{key}.hint") in row and self.MARK in row, label
             node = dom["graph"]["html"]
             assert f'class="node {view["kind"]}"' in node and label in node, label
             # The specialist's sheet says the same about the same stage.
@@ -1305,22 +1306,26 @@ class TestEveryStateAndTheEmptyStates:
 
     def test_every_state_of_a_specialist_has_its_word_and_its_mark(self):
         for key, view in viewmodel.AGENT_STATE.items():
-            dom = run("render", [snapshot(agents=[agent(state=view["label"], state_hint=view["hint"],
+            label, hint = i18n.t(f"viewmodel.agent_state.{key}.label"), \
+                i18n.t(f"viewmodel.agent_state.{key}.hint")
+            dom = run("render", [snapshot(agents=[agent(state=label, state_hint=hint,
                                                          kind=key, icon=view["icon"],
                                                          doing="дело специалиста")])])["dom"]
             card = dom["teamList"]["html"]
-            assert f'class="person {key}' in card and view["label"] in card, key
+            assert f'class="person {key}' in card and label in card, key
             # The card says what the specialist is doing; the hint is in its sheet.
             assert "дело специалиста" in card and self.MARK in card, key
-            opened = run("actions", [snapshot(agents=[agent(state=view["label"], state_hint=view["hint"],
+            opened = run("actions", [snapshot(agents=[agent(state=label, state_hint=hint,
                                                                 kind=key, icon=view["icon"])],
                                               _actions=[["person", "0"]])])["steps"][1]["sheet"]
-            assert view["label"] in opened and view["hint"] in opened, key
+            assert label in opened and hint in opened, key
 
     def test_every_state_of_the_whole_team_has_its_word(self):
-        for key, view in viewmodel.RUN_STATE.items():
-            dom = run("render", [snapshot(run={"state": view["label"], "hint": view["hint"]})])["dom"]
-            assert dom["runStateText"]["text"] == view["label"], key
+        for key in viewmodel.RUN_STATE:
+            label, hint = i18n.t(f"viewmodel.run_state.{key}.label"), \
+                i18n.t(f"viewmodel.run_state.{key}.hint")
+            dom = run("render", [snapshot(run={"state": label, "hint": hint})])["dom"]
+            assert dom["runStateText"]["text"] == label, key
 
     def test_a_team_with_nothing_yet_says_so_in_words(self):
         nothing = snapshot(tasks=[], agents=[], events=[], attention=[],

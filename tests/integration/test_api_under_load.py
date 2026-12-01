@@ -19,8 +19,9 @@ import pytest
 from agent_teams import dashboard_data, engine
 from agent_teams.dashboard_server import serve
 
-STATES = {"В очереди", "В работе", "На проверке", "Принято", "Нужно ваше внимание", "Отменена",
-          "Не отвечает"}
+# A state is checked by its key, which never changes with the language.
+STATES = {"pending", "in_progress", "awaiting_verification", "completed",
+          "blocked", "cancelled", "silent"}
 PLAN = {
     "title": "Проверка под нагрузкой",
     "goal": "Проверить, что доска читает, пока движок пишет",
@@ -51,13 +52,13 @@ def consistent(snap: dict, task_ids: set[str]) -> list[str]:
     if seen != task_ids:
         faults.append(f"stages came and went: {sorted(seen ^ task_ids)}")
     for task in snap["tasks"]:
-        if task["state"] not in STATES:
-            faults.append(f"unknown state {task['state']!r}")
+        if task["state_key"] not in STATES:
+            faults.append(f"unknown state {task['state_key']!r}")
     # The progress counts the stages that are not cancelled, all of them.
-    live = [t for t in snap["tasks"] if t["state"] != "Отменена"]
+    live = [t for t in snap["tasks"] if t["state_key"] != "cancelled"]
     if snap["progress"]["total"] != len(live):
         faults.append("progress counts another plan")
-    done = sum(1 for t in live if t["state"] == "Принято")
+    done = sum(1 for t in live if t["state_key"] == "completed")
     if snap["progress"]["done"] != done:
         faults.append(f"progress says {snap['progress']['done']} done, the stages say {done}")
     seqs = [e["seq"] for e in snap["events"]]

@@ -285,21 +285,21 @@ def test_f_the_board_shows_what_really_happens_without_a_restart(project):
     assert server is not None
     port = server.server_address[1]
     try:
-        before = get(port, "/api/snapshot?team=t")
+        before = get(port, "/api/snapshot?team=t&lang=ru")
         assert {t["state"] for t in before["tasks"]} == {"В очереди"}
         assert get(port, "/api/status?team=t")["last_seq"] == before["last_seq"]
 
         claim = engine.op_claim(project, "t", "s1", "w1")
         status = get(port, "/api/status?team=t")
         assert status["last_seq"] > before["last_seq"]       # the poll sees the change
-        after = get(port, "/api/snapshot?team=t")
+        after = get(port, "/api/snapshot?team=t&lang=ru")
         assert {t["title"]: t["state"] for t in after["tasks"]} == {
             "Этап 1": "В работе", "Этап 2": "В очереди"}
         assert after["events"][-1]["title"] == "Приступил к задаче"
 
         deliver(project, claim, "w1", "без оценок\n")
         engine.op_verify(project, "t", "s1", "fail", "нет оценок", lead)
-        last = get(port, "/api/snapshot?team=t")
+        last = get(port, "/api/snapshot?team=t&lang=ru")
         remark = stages_of(last)["Этап 1"]
         assert remark["failed_checks"] == 1 and remark["checks"][-1]["feedback"] == "нет оценок"
         assert last["quality"]["problems"][0]["remark"] == "нет оценок"

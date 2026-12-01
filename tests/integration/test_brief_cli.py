@@ -69,9 +69,11 @@ def brief(root: Path, **changes) -> Path:
     return path
 
 
-def run(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run([sys.executable, str(TEAM), *args], capture_output=True,
-                          text=True, encoding="utf-8", timeout=60)
+def run(*args: str, lang: str = "ru") -> subprocess.CompletedProcess:
+    """The command line begins in English (the language of the product);
+    these tests read the Russian words, the reference wording."""
+    return subprocess.run([sys.executable, str(TEAM), *args, "--lang", lang],
+                          capture_output=True, text=True, encoding="utf-8", timeout=60)
 
 
 def answer(proc: subprocess.CompletedProcess) -> dict:

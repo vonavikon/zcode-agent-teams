@@ -19,18 +19,17 @@ from . import dashboard_server, engine, i18n
 from .errors import EngineError, UsageError
 
 
-def _add_common(sp, *, team=True):
+def _add_common(sp, *, team=True, lang=False):
+    """The arguments every command takes: where the project is, which
+    team, and (for a command that speaks to a person) in what language.
+    ``lang`` is created afresh for every parser that asks for it: an
+    action shared by two parsers turns up in both."""
     sp.add_argument("--project-root", default=".")
     if team:
         sp.add_argument("--team", required=True)
-
-
-def _add_lang(sp) -> None:
-    """The language of the words a command writes for a person. It is
-    added afresh for every command: an action shared by two parsers
-    turns up in both."""
-    sp.add_argument("--lang", default=i18n.DEFAULT_LANG, choices=i18n.LANGS,
-                    help="language of the words written for a person (default: %(default)s)")
+    if lang:
+        sp.add_argument("--lang", default=i18n.DEFAULT_LANG, choices=i18n.LANGS,
+                        help="language of the words written for a person (default: %(default)s)")
 
 
 def _print_result(result, *, json_mode=False) -> None:
@@ -95,7 +94,8 @@ def build_parser() -> argparse.ArgumentParser:
     source.add_argument("--brief", help="a brief in plain words (v2.1 spec 14): it becomes "
                          "the specification once nothing is missing and nothing is wrong")
     sp.add_argument("--project-root", default=".")
-    _add_lang(sp)
+    sp.add_argument("--lang", default=i18n.DEFAULT_LANG, choices=i18n.LANGS,
+                    help="language of the words written for the owner (default: %(default)s)")
     sp.set_defaults(fn=_cmd_init)
 
     sp = sub.add_parser("claim", parents=[json_flag], help="executor claims a pending task")
@@ -175,7 +175,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.set_defaults(fn=_cmd_read)
 
     sp = sub.add_parser("status", parents=[json_flag], help="task statuses and unread counters")
-    _add_common(sp)
+    _add_common(sp, lang=True)
     sp.set_defaults(fn=_cmd_status)
 
     sp = sub.add_parser("inspect", parents=[json_flag], help="one task with attempts and events")
@@ -211,7 +211,8 @@ def build_parser() -> argparse.ArgumentParser:
     source.add_argument("--brief", help="a brief in plain words: the answer says what to ask "
                          "the owner, what is written wrongly, and shows the plan to confirm")
     sp.add_argument("--project-root", default=".")
-    _add_lang(sp)
+    sp.add_argument("--lang", default=i18n.DEFAULT_LANG, choices=i18n.LANGS,
+                    help="language of the words written for the owner (default: %(default)s)")
     sp.set_defaults(fn=_cmd_plan)
 
     sp = sub.add_parser("graph", parents=[json_flag], help="ASCII graph of task statuses")
@@ -245,7 +246,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("report", parents=[json_flag], help="write the HTML run report")
     _add_common(sp)
     sp.add_argument("--out", required=True)
-    _add_lang(sp)
+    sp.add_argument("--lang", default=i18n.DEFAULT_LANG, choices=i18n.LANGS,
+                    help="language of the report (default: %(default)s)")
     sp.set_defaults(fn=_cmd_report)
 
     sp = sub.add_parser("apply", parents=[json_flag], help="apply the validated integration "
@@ -431,6 +433,8 @@ def _cmd_read(args):
 def _cmd_status(args):
     status = engine.op_status(Path(args.project_root), args.team)
     if args.json:
+        status = dict(status)
+        status["lang"] = getattr(args, "lang", i18n.DEFAULT_LANG)
         return status
     _status_text(status)
     return None

@@ -209,7 +209,9 @@ def picture(team) -> dict:
     compared with come from the same moment: an open span of the
     timeline grows with every second, and two snapshots taken seconds
     apart disagree about its length."""
-    return dashboard_data.snapshot(team["root"], TEAM, level="advanced",
+    # The picture is built once, before any test's language: it says
+    # which language its words are in, the one these tests read.
+    return dashboard_data.snapshot(team["root"], TEAM, level="advanced", lang="ru",
                                    parts=("task_events",), whole=True)
 
 
