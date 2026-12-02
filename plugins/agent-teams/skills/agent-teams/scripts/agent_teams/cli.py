@@ -15,14 +15,21 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import dashboard_server, engine
+from . import dashboard_server, engine, i18n
 from .errors import EngineError, UsageError
 
 
-def _add_common(sp, *, team=True):
+def _add_common(sp, *, team=True, lang=False):
+    """The arguments every command takes: where the project is, which
+    team, and (for a command that speaks to a person) in what language.
+    ``lang`` is created afresh for every parser that asks for it: an
+    action shared by two parsers turns up in both."""
     sp.add_argument("--project-root", default=".")
     if team:
         sp.add_argument("--team", required=True)
+    if lang:
+        sp.add_argument("--lang", default=i18n.DEFAULT_LANG, choices=i18n.LANGS,
+                        help="language of the words written for a person (default: %(default)s)")
 
 
 def _print_result(result, *, json_mode=False) -> None:
@@ -87,6 +94,8 @@ def build_parser() -> argparse.ArgumentParser:
     source.add_argument("--brief", help="a brief in plain words (v2.1 spec 14): it becomes "
                          "the specification once nothing is missing and nothing is wrong")
     sp.add_argument("--project-root", default=".")
+    sp.add_argument("--lang", default=i18n.DEFAULT_LANG, choices=i18n.LANGS,
+                    help="language of the words written for the owner (default: %(default)s)")
     sp.set_defaults(fn=_cmd_init)
 
     sp = sub.add_parser("claim", parents=[json_flag], help="executor claims a pending task")
@@ -166,7 +175,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.set_defaults(fn=_cmd_read)
 
     sp = sub.add_parser("status", parents=[json_flag], help="task statuses and unread counters")
-    _add_common(sp)
+    _add_common(sp, lang=True)
     sp.set_defaults(fn=_cmd_status)
 
     sp = sub.add_parser("inspect", parents=[json_flag], help="one task with attempts and events")
@@ -202,6 +211,8 @@ def build_parser() -> argparse.ArgumentParser:
     source.add_argument("--brief", help="a brief in plain words: the answer says what to ask "
                          "the owner, what is written wrongly, and shows the plan to confirm")
     sp.add_argument("--project-root", default=".")
+    sp.add_argument("--lang", default=i18n.DEFAULT_LANG, choices=i18n.LANGS,
+                    help="language of the words written for the owner (default: %(default)s)")
     sp.set_defaults(fn=_cmd_plan)
 
     sp = sub.add_parser("graph", parents=[json_flag], help="ASCII graph of task statuses")
@@ -235,6 +246,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("report", parents=[json_flag], help="write the HTML run report")
     _add_common(sp)
     sp.add_argument("--out", required=True)
+    sp.add_argument("--lang", default=i18n.DEFAULT_LANG, choices=i18n.LANGS,
+                    help="language of the report (default: %(default)s)")
     sp.set_defaults(fn=_cmd_report)
 
     sp = sub.add_parser("apply", parents=[json_flag], help="apply the validated integration "
@@ -309,30 +322,31 @@ def _from_brief(args) -> dict:
     """Review the brief and, when it is ready, check its specification
     against the real project the way the engine does before a team is
     made (v2.1 spec 14.3): what the engine sees only on a real disk is
-    said in words, with the engine's text beside it."""
+    said in words, with the engine's text beside it. ``--lang`` is the
+    language of every word written for the owner."""
     from .onboarding import review
 
-    answer = review(_brief(args.brief))
-    if not answer["ok"]:
+    lang = getattr(args, "lang", None)
+    with i18n.use(lang):
+        answer = review(_brief(args.brief), lang=lang)
+        if not answer["ok"]:
+            return answer
+        with tempfile.NamedTemporaryFile("w", suffix=".json", encoding="utf-8",
+                                         delete=False) as handle:
+            json.dump(answer["spec"], handle, ensure_ascii=False)
+            spec_path = Path(handle.name)
+        try:
+            checked = engine.op_plan(Path(args.project_root), spec_path)
+        finally:
+            spec_path.unlink(missing_ok=True)
+        if not checked["ok"]:
+            answer["ok"] = False
+            answer["spec"] = None
+            answer["problems"] = answer["problems"] + [
+                {"stage": None, "what": i18n.t("cli.brief.rejected"), "detail": text}
+                for text in checked["errors"]]
+        answer["warnings"] = checked["warnings"]
         return answer
-    with tempfile.NamedTemporaryFile("w", suffix=".json", encoding="utf-8",
-                                     delete=False) as handle:
-        json.dump(answer["spec"], handle, ensure_ascii=False)
-        spec_path = Path(handle.name)
-    try:
-        checked = engine.op_plan(Path(args.project_root), spec_path)
-    finally:
-        spec_path.unlink(missing_ok=True)
-    if not checked["ok"]:
-        answer["ok"] = False
-        answer["spec"] = None
-        answer["problems"] = answer["problems"] + [
-            {"stage": None,
-             "what": "Система не приняла план для этой папки проекта: руководитель команды "
-                     "должен посмотреть подробности и поправить его.",
-             "detail": text} for text in checked["errors"]]
-    answer["warnings"] = checked["warnings"]
-    return answer
 
 
 def _cmd_init(args):
@@ -419,6 +433,8 @@ def _cmd_read(args):
 def _cmd_status(args):
     status = engine.op_status(Path(args.project_root), args.team)
     if args.json:
+        status = dict(status)
+        status["lang"] = getattr(args, "lang", i18n.DEFAULT_LANG)
         return status
     _status_text(status)
     return None
@@ -479,7 +495,7 @@ def _cmd_workspace(args):
 
 def _cmd_report(args):
     return engine.op_report(Path(args.project_root), args.team,
-                            Path(args.out))
+                            Path(args.out), lang=getattr(args, "lang", None))
 
 
 def _cmd_apply(args):

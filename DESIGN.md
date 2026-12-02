@@ -242,10 +242,12 @@ counts. The owner was shown a reference of restraint (Apple's system
 interfaces) and accepted it; the names of the colours and of the whole
 system are this document's proposal and can be renamed.
 
-The texts are Russian today, in the words of the reader (a "specialist",
-a "stage", a "check"), and they take their endings from their numbers
-(1 проверка, 2 проверки, 5 проверок). The language of the board is an
-open decision of the owner; nothing in the visual system depends on it.
+The texts come from one dictionary in two languages (`docs/i18n.md`),
+in the words of the reader (a "specialist", a "stage", a "check"), and
+they take their endings from their numbers (1 check, 2 checks, 5
+checks). The board opens in English, the language of the product, and a
+field in the header switches it to Russian (2026-12-02); nothing in the
+visual system depends on the language.
 
 **Key Characteristics:**
 - One page, read top to bottom: state, plan, people, money, problems,
@@ -423,7 +425,9 @@ numbers and headings.
   the branch under a node of the graph, at the technical level only; the
   smallest step of the ramp and the only one in mono besides Mono.
 - **Mono** (400, 12px, line-height 1.55): the technical block of a card
-  at the technical level, in Slate; never in the simple level. The
+  at the technical level, the key of each field in Ink and its value in
+  Slate (two colours, since 2026-12-02, so the eye finds the field and
+  reads the value); never in the simple level. The
   whole ramp is 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14, 15, 17, 18, 19
   and 30px: a size outside it is a new step and belongs here first.
 
@@ -434,8 +438,14 @@ offline, loads nothing from the network, and looks native because it is
 set in the font the reader already reads.
 
 **The Words First Rule.** A figure never stands alone: it comes with
-the word that says what it counts ("передано на проверку: 2") and the
-word takes its ending from the figure.
+the word that says what it counts ("handed over for a check: 2") and
+the word takes its ending from the figure.
+
+**The Language Follows The Reader Rule.** The board opens in English; a
+field in the header switches it to Russian, remembers the choice and
+changes every word, the page's and the server's. No word of the page
+is written in its script or its markup: all of them come from the
+dictionary, so a language is the same page with other words.
 
 ## Layout
 
@@ -555,6 +565,12 @@ are for containers only.
   no change under the pointer.
 - **Focus:** every button shows the focus ring (2px Signal Blue, 2px
   away from the edge).
+- **"Show N more":** the family of the "earlier" button of the feed (a
+  dashed hairline, transparent, Slate 12.5px 500, 7px inside; under the
+  pointer Ink on Mist), the full width of its list. It stands at the
+  end of a list longer than twenty rows and says how many rows are
+  hidden; one click opens them, and they stay open while the page
+  lives (2026-12-02).
 
 ### Chips
 - **Style:** a filter group is a pill of Mist with a hairline and 3px
@@ -582,8 +598,17 @@ are for containers only.
 
 ### Inputs / Fields
 - **Style:** a pill of Mist with a hairline, 13px, 6px 12px: the search
-  of the graph and of the feed, the two selects of the feed. Under the
-  pointer the edge takes Flint. The placeholder of a search is Quartz.
+  of the graph and of the feed, the two selects of the feed, the
+  language switch of the header. Under the pointer the edge takes
+  Flint. The placeholder of a search is Quartz.
+- **The language switch** is a select that names each language in its
+  own words ("English", "Русский"); the choice is remembered between
+  visits.
+- **The header is one row on a desktop window:** when the words are
+  long (the Russian ones are wider) the goal of the project gives way
+  with an ellipsis, and a control never drops to a second row. On a
+  phone the switch stands at the right of the name, on the first of
+  the two rows.
 - **Focus:** the focus ring, 1px from the edge.
 - **The browser's own parts follow the theme** (`color-scheme`): the
   list of a select, the clear button of a search and the scrollbars are
@@ -690,14 +715,22 @@ words at a third of their size.)
 ### Timeline
 A row per stage (46px high, the whole of it one target: an invisible
 plate answers the pointer between the letters and the bars): the title
-(12.5px 500, cut after 26 signs),
+(12.5px 500) in a column of names as wide as the card can give, from
+172 to 256px (the plot keeps at least 300px, and the diagram needs no
+sideways scroll on a desktop window), cut where the room of the column
+ends, by the width of the letters (a Cyrillic letter, a capital and a
+wide letter are not of one width; in the browser the name is measured
+again in the real font); where only a letter or two of the next word
+would stay, the name ends at the word before it; an ellipsis says it
+was cut, and the hint of the row holds the whole name,
 the state (11px, Quartz), the spans of what the stage was doing (18px
 high, 9px ends, at 85% opacity: work in blue, check and rework in amber,
 wait in grey, recovery in the blue tint with a dashed blue stroke, done
 in green, stopped in red) and an 8px dot per recorded event in the
 colour of its kind, outlined in 1.5px of Porcelain. Drawn at real size;
 a narrow window scrolls it sideways. What is not drawn is said in words
-("ещё 37").
+("37 more"). A plan longer than twenty stages folds like every list,
+with its button under the diagram.
 
 ### Figures
 A tile of 12px corners with a number (19px 600) and its word in Slate

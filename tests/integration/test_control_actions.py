@@ -305,7 +305,10 @@ class TestTheBoardActs:
         server.shutdown()
         server.server_close()
 
-    def get(self, board, path):
+    def get(self, board, path, lang="ru"):
+        """A GET in the language these tests read, unless the path names one."""
+        if lang and "lang=" not in path:
+            path += ("&" if "?" in path else "?") + "lang=" + lang
         conn = http.client.HTTPConnection("127.0.0.1", board["port"], timeout=10)
         conn.request("GET", path)
         response = conn.getresponse()
@@ -343,6 +346,9 @@ class TestTheBoardActs:
         _status, data = self.get(board, "/api/snapshot?team=t")
         snap = json.loads(data)
         assert snap["paused"] is True and snap["run"]["state"] == "Пауза"
+        # English beside the Russian: one board, two languages.
+        _status, data = self.get(board, "/api/snapshot?team=t", lang="en")
+        assert json.loads(data)["run"]["state"] == "Paused"
         assert [a["key"] for a in snap["actions"] if a["task"] is None] == ["resume"]
         _status, data = self.get(board, "/?team=t")
         assert board["lead"].encode() not in data

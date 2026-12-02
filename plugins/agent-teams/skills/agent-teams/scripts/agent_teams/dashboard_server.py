@@ -38,6 +38,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import TextIO
 
+from . import i18n
 from .dashboard_data import DashboardDataError, result_file, snapshot, team_dir
 from .errors import UsageError
 from .validation import NAME_RE
@@ -143,6 +144,16 @@ class _Handler(BaseHTTPRequestHandler):
             or "application/octet-stream"
         self._send(HTTPStatus.OK, target.read_bytes(), ctype)
 
+    def _i18n(self) -> None:
+        """The words of the page, out of the one dictionary the server
+        reads too (``i18n``): the page holds no word of the product of
+        its own. A script and not an answer to a request, so that the
+        page has its words before it draws anything."""
+        payload = {"langs": i18n.LANGS, "default": i18n.DEFAULT_LANG,
+                   "messages": i18n.catalog("page")}
+        body = ("window.AT_I18N = " + json.dumps(payload, ensure_ascii=False) + ";\n").encode("utf-8")
+        self._send(HTTPStatus.OK, body, "text/javascript; charset=utf-8")
+
     def _host_allowed(self) -> bool:
         """A loopback server answers only to a loopback name.
 
@@ -169,6 +180,9 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if path.startswith("/api/"):
             self._api(path, query)
+            return
+        if path == "/static/i18n.js":
+            self._i18n()
             return
         if path.startswith("/static/"):
             self._static(path[len("/static/"):])
@@ -300,6 +314,10 @@ class _Handler(BaseHTTPRequestHandler):
             return
         try:
             level = (query.get("level") or ["simple"])[0]
+            # The language of every word of the answer (English when the
+            # reader's page says none); a language the product does not
+            # speak is a mistake of the caller.
+            lang = i18n.normalise((query.get("lang") or [i18n.DEFAULT_LANG])[0])
             limit = int((query.get("limit") or ["200"])[0])
             if not 1 <= limit <= 1000:
                 raise ValueError("limit must be between 1 and 1000")
@@ -316,7 +334,7 @@ class _Handler(BaseHTTPRequestHandler):
                 # it opens on its own long after the engine has finished.
                 from .report import render_from
 
-                page = render_from(root, team)
+                page = render_from(root, team, lang=lang)
                 self._send(HTTPStatus.OK, page.encode("utf-8"), "text/html; charset=utf-8",
                            extra={"Content-Disposition": f'attachment; filename="report-{team}.html"'},
                            policy=RESULT_CSP)
@@ -331,7 +349,7 @@ class _Handler(BaseHTTPRequestHandler):
                                {"ok": False, "error": "a valid task id is required"})
                     return
                 snap = snapshot(root, team, level=level, event_limit=1000,
-                                parts=("task_events",))
+                                parts=("task_events",), lang=lang)
                 task = next((t for t in snap["tasks"] if t["id"] == task_id), None)
                 if task is None:
                     self._json(HTTPStatus.NOT_FOUND,
@@ -342,11 +360,13 @@ class _Handler(BaseHTTPRequestHandler):
                         "events": snap["task_events"].get(task_id, [])}
             else:
                 snap = snapshot(root, team, level=level, event_limit=limit,
-                                event_after=after_seq, event_before=cursors["before"])
+                                event_after=after_seq, event_before=cursors["before"],
+                                lang=lang)
                 if path == "/api/status":
                     body = {"ok": True, "now": snap["now"], "run": snap["run"],
                             "progress": snap["progress"], "last_seq": snap["last_seq"],
                             "attention": len(snap["attention"]), "cost": snap["cost"],
+                            "lang": lang,
                             # Whether the owner can act from this board.
                             "control": self.server.lead_token is not None}
                 elif path == "/api/events":

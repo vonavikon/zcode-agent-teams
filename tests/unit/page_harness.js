@@ -24,6 +24,15 @@ const pageSource = fs.readFileSync(path.join(dir, "app.js"), "utf8");
 /* Only the ids the real page has: a script that asks for another one is
    a bug, and it must fail here rather than pass on a forgiving stub. */
 const ids = Array.from(html.matchAll(/\bid="([^"]+)"/g), (m) => m[1]);
+/* The page's words, from the dictionary the server serves it; and the
+   language the tests read: AT_LANG is what the reader chose before, and
+   without it the reader chose nothing, so the page opens in its own. */
+const CHOSEN = process.env.AT_LANG || null;
+// AT_MODE is the display level the reader chose before (simple by default).
+const MODE = process.env.AT_MODE || null;
+const dictionary = JSON.parse(fs.readFileSync(path.join(dir, "..", "messages", "page.json"), "utf8"));
+const page = {};
+for (const [key, texts] of Object.entries(dictionary)) if (key.startsWith("page.")) page[key] = texts;
 
 const state = {
   html: {}, text: {}, attrs: {}, classes: {}, writes: {}, listeners: {}, generation: 0,
@@ -147,12 +156,14 @@ function clockPlaces() {
 }
 
 global.window = global;
+global.AT_I18N = { langs: ["en", "ru"], default: "en", messages: page };
 global.innerWidth = 1440;
 global.matchMedia = () => ({ matches: false });
 global.addEventListener = (type, fn) => { (state.listeners.window = state.listeners.window || {})[type] = fn; };
 global.location = { search: scenario === "noteam" ? "" : "?team=demo" };
 global.localStorage = {
-  getItem: (k) => (k in state.prefs ? state.prefs[k] : null),
+  getItem: (k) => (k in state.prefs ? state.prefs[k]
+    : k === "at.lang" ? CHOSEN : k === "at.mode" ? MODE : null),
   setItem: (k, v) => { state.prefs[k] = String(v); },
 };
 global.document = {
@@ -257,6 +268,7 @@ async function main() {
     out.dom = dom();
     out.tech = state.tech;
     out.theme = state.attrs.html;
+    out.select = elements.langSelect.value;
     out.console = state.errors.map((line) => line.split("\n").slice(0, 3).join(" | "));
   } else if (scenario === "modes") {
     out.simpleTech = state.tech.filter(([, hidden]) => hidden === false).length;
@@ -276,6 +288,21 @@ async function main() {
     await click("themeBtn");
     out.themeAfterSecondClick = { ...state.attrs.html };
     out.prefs = state.prefs;
+  } else if (scenario === "language") {
+    /* The reader switches the language: the words of the page follow at
+       once, every request names it, and the choice is remembered. */
+    const words = () => ({ title: state.text.projectName, state: state.text.runStateText,
+                           story: state.text.storyLine, counters: state.html.counters,
+                           lang: state.attrs.html.lang, select: elements.langSelect.value,
+                           who: state.html.feedWho, feed: feed() });
+    out.before = words();
+    elements.langSelect.value = "en";
+    state.listeners.langSelect.change();
+    await settle(); await settle();
+    out.after = words();
+    out.englishFetch = state.fetches.filter((u) => u.includes("lang=en")).at(-1);
+    out.prefs = { ...state.prefs };
+    out.report = (state.attrs.reportLink || {}).href || "";
   } else if (scenario === "control") {
     /* The owner's actions (spec 17): steps script the answers of the
        confirmation and of the question for a number, and the server's. */
@@ -440,6 +467,31 @@ async function main() {
       else if (kind === "poll") { await poll(); }
       record(step.join(" "));
     }
+  } else if (scenario === "fold") {
+    /* A list longer than twenty rows shows its first twenty and a button
+       with the number of the rest; the reader opens the rest, and it
+       stays open through a refresh (the owner's decision of 2 December). */
+    const counts = () => ({
+      now: (state.html.nowList.match(/<article/g) || []).length,
+      team: (state.html.teamList.match(/<article/g) || []).length,
+      plan: (state.html.planList.match(/class="stage /g) || []).length,
+      attention: (state.html.attList.match(/<article/g) || []).length,
+      timeline: (state.html.timeline.match(/class="trow"/g) || []).length,
+      buttons: Array.from(written().matchAll(/data-more="([^"]+)">([^<]*)</g), (m) => [m[1], m[2]]),
+      timeMore: [(state.classes.timeMore || []).includes("hidden"), state.text.timeMore],
+      attCount: state.text.attCount,
+    });
+    // A press on a button of a list reaches the page as a click on the document.
+    const press = (id) => docListeners.click({ target: { closest: (sel) => (sel === "[data-more]" ? { getAttribute: () => id } : null) } });
+    out.before = counts();
+    press("planList");
+    await settle();
+    out.afterPlan = counts();
+    await poll();                          // the world moved on: the plan stays open
+    out.afterPoll = counts();
+    for (const id of ["nowList", "teamList", "attList", "timeline"]) press(id);
+    await settle();
+    out.afterAll = counts();
   } else if (scenario === "timers") {
     state.timerTexts.length = 0;
     state.now += 65_000;                 // a little over a minute passes

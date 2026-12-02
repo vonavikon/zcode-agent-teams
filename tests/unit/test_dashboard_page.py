@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import html as html_module
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -18,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from agent_teams import viewmodel
+from agent_teams import i18n, viewmodel
 
 DASH = Path(__file__).resolve().parents[2] / \
     "plugins/agent-teams/skills/agent-teams/scripts/agent_teams/dashboard"
@@ -35,6 +36,7 @@ EVIL_ESCAPED = html_module.escape(EVIL, quote=True).replace("&#x27;", "&#39;")
 
 def task(task_id="a", **fields) -> dict:
     base = {"id": task_id, "title": "Собрать отчёт", "state": "В работе",
+            "state_key": "in_progress",
             "state_hint": "исполнитель занимается задачей", "kind": "busy",
             "icon": "progress", "role": "AI-аналитик", "attempt": 1,
             "failed_checks": 0, "needs_attention": False, "active": True,
@@ -116,10 +118,15 @@ def acted(steps: list, snapshots: list[dict]) -> list[dict]:
     return run("actions", snapshots)["steps"]
 
 
-def run(scenario: str, snapshots: list[dict]) -> dict:
+def run(scenario: str, snapshots: list[dict], unchosen: bool = False) -> dict:
+    """``unchosen``: the reader never chose a language (the tests choose
+    one for every other run), so the page opens in its own."""
+    env = dict(os.environ)
+    if unchosen:
+        env.pop("AT_LANG", None)
     proc = subprocess.run(["node", str(HARNESS), str(DASH), scenario],
                           input=json.dumps(snapshots), capture_output=True,
-                          text=True, encoding="utf-8", timeout=60)
+                          text=True, encoding="utf-8", timeout=60, env=env)
     assert proc.returncode in (0, 2), proc.stderr
     out = json.loads(proc.stdout)
     assert "crashed" not in out, out.get("crashed")
@@ -468,7 +475,7 @@ class TestTheDetailSheet:
         assert "Проверка не пройдена" in body and "нет оценок" in body
         assert "Принято вручную, без проверки" in body and "Проверка пройдена" not in body
         # The history of the task is asked for separately, by its id.
-        assert got["lastFetch"].endswith("/api/tasks/a?team=demo&level=simple")
+        assert got["lastFetch"].endswith("/api/tasks/a?team=demo&lang=ru&level=simple")
         assert "Передал результат на проверку" in body
         assert "Проверка не пройдена, результат отправлен на доработку" not in body
 
@@ -497,7 +504,11 @@ class TestSwitches:
         # A quiet team (same last event) is still redrawn for the new level.
         assert out["advancedWrites"] == 2
         assert out["advancedTechShown"] >= 2
-        assert "task_id: a" in out["advancedPlan"] and "branch: x/y" in out["advancedPlan"]
+        # The key and the value of a field are two colours.
+        assert '<span class="k">task_id:</span> a\n<span class="k">branch:</span> x/y' in out["advancedPlan"]
+        css = (DASH / "app.css").read_text(encoding="utf-8")
+        assert re.search(r"\.tech \{[^}]*color: var\(--text-2\)", css)
+        assert re.search(r"\.tech \.k \{ color: var\(--text\); \}", css)
         assert out["simpleAgainFetch"].endswith("level=simple")
         assert "hash" not in out["simpleFeed"]
 
@@ -526,8 +537,8 @@ class TestSwitches:
 
     def test_the_theme_is_remembered(self):
         out = run("modes", [snapshot(), snapshot(), snapshot(), snapshot()])
-        assert out["themeAfterClick"] == {"data-theme": "dark"}
-        assert out["themeAfterSecondClick"] == {"data-theme": "light"}
+        assert out["themeAfterClick"] == {"data-theme": "dark", "lang": "ru"}
+        assert out["themeAfterSecondClick"] == {"data-theme": "light", "lang": "ru"}
 
     def test_the_cards_follow_the_width_of_the_window(self):
         out = run("resize", [snapshot()])
@@ -574,6 +585,108 @@ def place(step: dict) -> tuple[float, float, float]:
     x, y, k = re.fullmatch(r"translate\(([-\d.e]+) ([-\d.e]+)\) scale\(([\d.e]+)\)",
                            step["transform"]).groups()
     return float(x), float(y), float(k)
+
+
+class TestTheLanguage:
+    def test_the_reader_switches_the_language_and_the_page_follows(self):
+        # The page starts in the language the reader chose before (here the
+        # one of the tests); the switch is remembered, every request that
+        # follows names the new language, and the words of the page follow.
+        out = run("language", [snapshot()])
+        assert out["before"]["lang"] == "ru" and out["before"]["select"] == "ru"
+        assert "Завершено" in out["before"]["counters"]
+        assert out["after"]["lang"] == "en" and out["after"]["select"] == "en"
+        assert out["englishFetch"].endswith("/api/snapshot?team=demo&lang=en&level=simple")
+        assert out["report"] == "/api/report?team=demo&lang=en"
+        assert out["prefs"]["at.lang"] == "en"
+        # The page's own words are English now. The words of the data are
+        # the server's: here the fake server answers with the same fixture.
+        assert "Done" in out["after"]["counters"] and "In progress" in out["after"]["counters"]
+        # The list of specialists is data; its first option is the page's word.
+        assert out["after"]["who"].startswith('<option value="">All specialists</option>')
+
+    def test_the_page_holds_no_word_of_the_product_outside_its_dictionary(self):
+        """Every text of the markup names its message, every message the
+        script asks for exists, every message of the page's dictionary is
+        used, and neither the markup nor the script holds a word of its
+        own. The two exceptions in the markup are the sentence for a reader
+        without JavaScript, which the page cannot translate, and the name
+        a language gives itself."""
+        page = (DASH / "index.html").read_text(encoding="utf-8")
+        source = (DASH / "app.js").read_text(encoding="utf-8")
+        dictionary = json.loads((DASH.parent / "messages" / "page.json").read_text(encoding="utf-8"))
+        marked = set(re.findall(r'data-i18n(?:-aria-label|-placeholder)?="([^"]+)"', page))
+        # Every string of the script that names a message, however it is asked for.
+        asked = set(re.findall(r'"(page\.[a-z0-9_.]+)"', source))
+        families = {name for name in asked if name.endswith(".")}
+        plain = asked - families
+        assert marked <= set(dictionary), sorted(marked - set(dictionary))
+        assert plain <= set(dictionary), sorted(plain - set(dictionary))
+        used = marked | plain | {key for key in dictionary
+                                 if any(key.startswith(family) for family in families)}
+        assert set(dictionary) <= used, sorted(set(dictionary) - used)
+        # No word of the product in the script, and none in the markup
+        # beyond its two exceptions.
+        assert not re.search("[\u0400-\u04ff]", source)
+        exceptions = ("Для работы доски нужен включённый JavaScript.", "Русский")
+        rest = page
+        for word in exceptions:
+            assert word in rest, word
+            rest = rest.replace(word, "")
+        assert not re.search("[\u0400-\u04ff]", rest)
+
+    def test_a_reader_who_chose_nothing_gets_english(self):
+        # English is the language of the product; the page opens in it
+        # before anything is chosen, names it in every request and in the
+        # document, and its own words are English (the data is the
+        # server's, here the fixture of the tests).
+        out = run("render", [snapshot()], unchosen=True)
+        assert out["theme"]["lang"] == "en" and out["select"] == "en"
+        assert out["fetches"] and all("lang=en" in url for url in out["fetches"])
+        counters = out["dom"]["counters"]["html"]
+        assert "Done <b>0</b> of 1" in counters and "In progress <b>1</b>" in counters
+        waiting = run("render", [snapshot(progress={**snapshot()["progress"], "needs_attention": 1})],
+                      unchosen=True)
+        assert "Needs attention <b>1</b>" in waiting["dom"]["counters"]["html"]
+        assert waiting["dom"]["storyLine"]["text"] == "Still in work: 1 stage, and it waits for your decision."
+        assert "Nothing needs your decision. The team is managing on its own." in out["dom"]["attList"]["html"]
+        assert out["dom"]["feedWho"]["html"].startswith('<option value="">All specialists</option>')
+        assert out["dom"]["feedTask"]["html"].startswith('<option value="">All stages</option>')
+        assert not out["console"], out["console"]
+
+    def test_the_switch_fits_the_header_on_every_window(self):
+        """The switch came into a header that was already full. On a desktop
+        window the header stays one row (the goal of the project gives way
+        with an ellipsis, a control never drops to a second row); on a
+        phone the switch stands beside the name, and the second row keeps
+        the state, the level and the theme."""
+        css = (DASH / "app.css").read_text(encoding="utf-8")
+        assert re.search(r"@media \(min-width: 901px\) \{\s*\.topbar \{ flex-wrap: nowrap; \}\s*"
+                         r"\.topbar > \*:not\(\.title\) \{ flex-shrink: 0; \}\s*\}", css)
+        phone = re.search(r"@media \(max-width: 640px\) \{(.*?)\n\}", css, re.S).group(1)
+        assert re.search(r"\.topbar \.title \{ flex: 1 1 220px; order: -2; \}", phone)
+        assert re.search(r"\.topbar select\.lang \{ order: -1; flex: 0 0 auto;", phone)
+
+    def test_the_english_words_of_the_markup_are_the_ones_of_the_dictionary(self):
+        """The markup carries the English text of every message it names:
+        the first paint, and a reader without JavaScript, see the same
+        words the script writes once it runs."""
+        page = (DASH / "index.html").read_text(encoding="utf-8")
+        dictionary = json.loads((DASH.parent / "messages" / "page.json").read_text(encoding="utf-8"))
+        assert '<html lang="en"' in page and '<title>My AI team</title>' in page
+        named = 0
+        for tag in re.findall(r"<[^>]+>", page):
+            attributes = dict(re.findall(r'([a-z0-9-]+)="([^"]*)"', tag))
+            for kind, attribute in (("data-i18n-aria-label", "aria-label"),
+                                    ("data-i18n-placeholder", "placeholder")):
+                if kind in attributes:
+                    assert attributes[attribute] == dictionary[attributes[kind]]["en"], tag
+                    named += 1
+        for key, text in re.findall(r'data-i18n="([^"]+)"[^>]*>([^<]*)<', page):
+            assert text == dictionary[key]["en"], key
+            named += 1
+        # Every place that names a message was looked at.
+        assert named == len(re.findall(r"data-i18n(?:-aria-label|-placeholder)?=", page))
 
 
 class TestThePlanGraph:
@@ -703,6 +816,79 @@ class TestTheTimeline:
         steps = acted([["trow", "a"]], [self.timed(), self.timed()])
         assert steps[1]["sheetTitle"] == "Собрать отчёт" and "История этапа" in steps[1]["sheet"]
 
+    def test_the_name_of_a_row_is_fitted_to_the_width_of_its_column(self):
+        """The column of names takes what the card can give (172 to 256px),
+        and a name is cut by the width of its letters, not by a number of
+        them: a Russian name and an English one each keep what fits, to
+        the letter where the room ends; where only a letter or two of the
+        next word would stay, the name ends at the word before it. The
+        whole name stays in the hint of the row. In a browser the name is
+        measured again in the real font (the fake page here keeps the
+        estimate). The owner's decision of 2 December."""
+        titles = ["Собрать данные за квартал и сравнить с прошлым",       # 47 letters
+                  "Collect the data of the quarter and compare it with the last one",
+                  "Собрать все данные за квартал и сравнить с прошлым",  # one letter of the next word would stay
+                  "Collect the data of the quarter, then compare it",
+                  "Собрать отчёт"]                                      # fits whole
+        rows = [{"id": chr(97 + i), "title": title, "state": "В работе", "kind": "busy",
+                 "spans": [], "marks": []} for i, title in enumerate(titles)]
+        snap = snapshot(timeline={"start": "2026-11-25T09:00:00.000Z", "end": "2026-11-25T10:00:00.000Z",
+                                  "rows": rows, "span_text": {}})
+        tl = run("render", [snap])["dom"]["timeline"]["html"]
+        names = re.findall(r'<text class="row-title" x="12" y="\d+"><title>[^<]*</title>([^<]*)</text>', tl)
+        assert names == ["Собрать данные за квартал и сра…",
+                         "Collect the data of the quarter and…",
+                         "Собрать все данные за квартал…",
+                         "Collect the data of the quarter, then…",
+                         "Собрать отчёт"]
+        # A Russian name keeps more than the 25 letters every name was cut
+        # at before, and an English one uses the room it has.
+        assert len(names[0]) > 26 and len(names[1]) > 30
+        # Without a card to measure (the fake page) the column is its widest.
+        assert 'x1="256"' in tl
+        for title in titles:
+            assert "<title>" + title + "</title>" in tl
+
+
+class TestLongLists:
+    """A list longer than twenty rows shows its first twenty rows and a
+    button with the number of the rest; one click opens the rest, and it
+    stays open through a refresh (the owner's decision of 2 December)."""
+
+    def crowded(self) -> dict:
+        tasks = [task(chr(97 + i), title=f"Этап {i + 1}") for i in range(25)]
+        agents = [agent(name=f"AI-работник {i + 1}") for i in range(23)]
+        attention = [{"kind": "blocked", "task": "a", "title": f"Этап {i + 1} ждёт решения",
+                      "icon": "alert", "what": "что", "why": "почему", "tried": "пробовано",
+                      "action": "сделайте", "if_nothing": "иначе"} for i in range(21)]
+        rows = [{"id": chr(97 + i), "title": f"Этап {i + 1}", "state": "В работе", "kind": "busy",
+                 "spans": [], "marks": []} for i in range(27)]
+        return snapshot(tasks=tasks, agents=agents, attention=attention,
+                        timeline={"start": "2026-11-25T09:00:00.000Z", "end": "2026-11-25T10:00:00.000Z",
+                                  "rows": rows, "span_text": {}})
+
+    def test_a_short_list_has_no_button(self):
+        assert "data-more" not in markup(run("render", [snapshot()]))
+
+    def test_twenty_rows_and_a_button_with_the_number_of_the_rest(self):
+        out = run("fold", [self.crowded(), self.crowded()])
+        before = out["before"]
+        assert (before["now"], before["team"], before["plan"], before["attention"], before["timeline"]) \
+            == (20, 20, 20, 20, 20)
+        assert sorted(before["buttons"]) == [["attList", "Показать ещё 1"], ["nowList", "Показать ещё 5"],
+                                             ["planList", "Показать ещё 5"], ["teamList", "Показать ещё 3"]]
+        assert before["timeMore"] == [False, "Показать ещё 7"]
+        assert before["attCount"] == "21"          # the count is of everything, not of what is shown
+        after = out["afterPlan"]
+        assert after["plan"] == 25 and [b for b in after["buttons"] if b[0] == "planList"] == []
+        assert after["now"] == 20 and after["timeline"] == 20 and after["timeMore"] == before["timeMore"]
+        assert out["afterPoll"]["plan"] == 25      # a refresh does not fold it back
+        assert out["afterPoll"]["now"] == 20       # and opens nothing else
+        everything = out["afterAll"]
+        assert (everything["now"], everything["team"], everything["plan"],
+                everything["attention"], everything["timeline"]) == (25, 23, 25, 21, 27)
+        assert everything["buttons"] == [] and everything["timeMore"][0] is True
+
 
 class TestWhatNeedsTheOwner:
     def test_the_line_to_act_on_is_the_one_that_stands_out(self):
@@ -824,14 +1010,14 @@ class TestTheResultOfATask:
         assert "Принятая версия результата. Файлы:" in steps[1]["sheet"]
         assert steps[1]["sheet"].count('class="file-btn') == 3
         assert EVIL_ESCAPED in steps[1]["sheet"] and EVIL not in steps[1]["sheet"]
-        assert steps[2]["fetches"][-1] == "/api/results/a/out/report.md?team=demo"
+        assert steps[2]["fetches"][-1] == "/api/results/a/out/report.md?team=demo&lang=ru"
         assert "# Отчёт" in steps[2]["result"] and EVIL_ESCAPED in steps[2]["result"]
         assert 'class="file-btn on" data-result-file="out/report.md"' in steps[2]["sheet"]
 
     def test_a_picture_opens_as_a_picture(self):
         steps = acted([["sheet", "a"], ["file", "out/chart.png"]],
                       [self.with_result(), self.with_result(), self.with_result()])
-        assert '<img class="result-img" src="/api/results/a/out/chart.png?team=demo"' in steps[2]["result"]
+        assert '<img class="result-img" src="/api/results/a/out/chart.png?team=demo&amp;lang=ru"' in steps[2]["result"]
 
 
     def test_pressing_again_closes_and_a_file_that_cannot_be_shown_is_said_so(self):
@@ -1166,7 +1352,7 @@ class TestTheActionsCard:
         """What the page showed at the start and after each press of a
         button (the other steps only set the answers up)."""
         snap = snapshot(actions=self.ACTIONS if actions is None else actions, control=True,
-                        run={"state": "Пауза", "hint": "новые задачи не запускаются"})
+                        run={"state": "Пауза", "hint": "новые задачи не запускаются", "kind": "attention"})
         snap["_control"] = steps
         out = run("control", [snap])["steps"]
         return {"start": out[0], "presses": [step for step in out[1:] if step["name"].startswith("press")]}
@@ -1175,7 +1361,7 @@ class TestTheActionsCard:
         # A read-only board still offers the report: it needs no authority.
         plain = run("control", [snapshot(actions=self.ACTIONS)])["steps"][0]
         assert plain["hidden"] is False and plain["buttons"] == ""
-        assert plain["report"] == "/api/report?team=demo"
+        assert plain["report"] == "/api/report?team=demo&lang=ru"
         controlled = self.run_control([])["start"]
         assert controlled["hidden"] is False and controlled["buttons"].count("<button") == 5
         # Red where there is something to agree to first; plain otherwise.
@@ -1286,17 +1472,18 @@ class TestEveryStateAndTheEmptyStates:
     MARK = '<svg class="i"'
 
     def test_every_state_of_a_stage_has_its_word_and_its_mark(self):
-        for number, (_key, view) in enumerate(viewmodel.TASK_STATE.items()):
-            label = view["label"]
-            stage = task(title=f"Этап {number}", state=label, state_hint=view["hint"],
+        for number, (key, view) in enumerate(viewmodel.TASK_STATE.items()):
+            label = i18n.t(f"viewmodel.task_state.{key}.label")
+            stage = task(title=f"Этап {number}", state=label,
+                         state_hint=i18n.t(f"viewmodel.task_state.{key}.hint"),
                          kind=view["kind"], icon=view["icon"], active=view["kind"] == "busy")
             specialist = agent(tasks=[{"id": "a", "title": stage["title"], "state": label,
-                                       "kind": view["kind"]}])
+                                       "kind": view["kind"], "icon": view["icon"]}])
             snap = snapshot(tasks=[stage], agents=[specialist])
             dom = run("render", [snap])["dom"]
             row = dom["planList"]["html"]
             assert f'class="stage {view["kind"]}"' in row, label
-            assert view["hint"] in row and self.MARK in row, label
+            assert i18n.t(f"viewmodel.task_state.{key}.hint") in row and self.MARK in row, label
             node = dom["graph"]["html"]
             assert f'class="node {view["kind"]}"' in node and label in node, label
             # The specialist's sheet says the same about the same stage.
@@ -1305,22 +1492,26 @@ class TestEveryStateAndTheEmptyStates:
 
     def test_every_state_of_a_specialist_has_its_word_and_its_mark(self):
         for key, view in viewmodel.AGENT_STATE.items():
-            dom = run("render", [snapshot(agents=[agent(state=view["label"], state_hint=view["hint"],
+            label, hint = i18n.t(f"viewmodel.agent_state.{key}.label"), \
+                i18n.t(f"viewmodel.agent_state.{key}.hint")
+            dom = run("render", [snapshot(agents=[agent(state=label, state_hint=hint,
                                                          kind=key, icon=view["icon"],
                                                          doing="дело специалиста")])])["dom"]
             card = dom["teamList"]["html"]
-            assert f'class="person {key}' in card and view["label"] in card, key
+            assert f'class="person {key}' in card and label in card, key
             # The card says what the specialist is doing; the hint is in its sheet.
             assert "дело специалиста" in card and self.MARK in card, key
-            opened = run("actions", [snapshot(agents=[agent(state=view["label"], state_hint=view["hint"],
+            opened = run("actions", [snapshot(agents=[agent(state=label, state_hint=hint,
                                                                 kind=key, icon=view["icon"])],
                                               _actions=[["person", "0"]])])["steps"][1]["sheet"]
-            assert view["label"] in opened and view["hint"] in opened, key
+            assert label in opened and hint in opened, key
 
     def test_every_state_of_the_whole_team_has_its_word(self):
-        for key, view in viewmodel.RUN_STATE.items():
-            dom = run("render", [snapshot(run={"state": view["label"], "hint": view["hint"]})])["dom"]
-            assert dom["runStateText"]["text"] == view["label"], key
+        for key in viewmodel.RUN_STATE:
+            label, hint = i18n.t(f"viewmodel.run_state.{key}.label"), \
+                i18n.t(f"viewmodel.run_state.{key}.hint")
+            dom = run("render", [snapshot(run={"state": label, "hint": hint})])["dom"]
+            assert dom["runStateText"]["text"] == label, key
 
     def test_a_team_with_nothing_yet_says_so_in_words(self):
         nothing = snapshot(tasks=[], agents=[], events=[], attention=[],

@@ -1,0 +1,6 @@
+{
+  "cli.brief.rejected": {
+    "en": "The system did not accept the plan for this project folder: the team lead has to look at the details and correct it.",
+    "ru": "Система не приняла план для этой папки проекта: руководитель команды должен посмотреть подробности и поправить его."
+  }
+}

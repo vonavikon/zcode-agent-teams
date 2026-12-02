@@ -34,7 +34,7 @@ any language; only the field names are fixed.
 ``title``
     The name of the team for people, up to 120 signs. Without it the
     first 120 signs of the request become the name, and without a
-    request the name is "AI-команда".
+    request the name is "AI team" (or its translation).
 
 ``request`` (required)
     What the owner asks the team to do, one text of up to 1000 signs.
@@ -42,12 +42,12 @@ any language; only the field names are fixed.
 
 ``result``
     The wanted result, in words. It is written after the request in the
-    goal of the team, preceded by "Ожидаемый результат: ". The request
+    goal of the team, preceded by the label the dictionary gives. The request
     and the result together must fit in 1000 signs.
 
 ``constraints``
-    A list of short texts of what must hold ("только открытые
-    источники"). The plan repeats them, and its summary says when there
+    A list of short texts of what must hold (say, "open sources
+    only"). The plan repeats them, and its summary says when there
     are none.
 
 ``materials``
@@ -55,17 +55,17 @@ any language; only the field names are fixed.
     names of documents. The plan shows the list as it is.
 
 ``deadline``
-    The expected date, as free text ("к 1 декабря"). The plan shows it
+    The expected date, as free text (say, "by December 1"). The plan shows it
     as it is.
 
 ``budget_usd``
     The agreed budget: one number above zero, in dollars. Leave it out
     while the budget is not agreed: nothing asks for it, and the plan
-    says "бюджет не согласован".
+    says no budget was agreed.
 
 ``quality``
-    A list of short texts of what "good" means here ("каждый вывод со
-    ссылкой на источник"). The plan shows the list as it is.
+    A list of short texts of what "good" means here (say, "every
+    conclusion with a source"). The plan shows the list as it is.
 
 ``stages`` (required, at least one)
     The plan in the order of the work. A team cannot start without at
@@ -77,11 +77,10 @@ any language; only the field names are fixed.
     ``description``
         What the stage is about, one text of up to 500 signs.
     ``specialist``
-        Who does it, by key: ``analyst`` (AI-аналитик), ``writer``
-        (AI-редактор документации), ``engineer`` (AI-разработчик),
-        ``security`` (AI-специалист по безопасности), ``performance``
-        (AI-аналитик производительности). Without it the stage is done
-        by ``specialist`` (AI-специалист), the default.
+        Who does it, by key: ``analyst``, ``writer``, ``engineer``,
+        ``security``, ``performance`` (an analyst, an editor, a
+        developer, a security specialist, a performance analyst). Without
+        it the stage is done by ``specialist``, the generic one.
     ``writes`` (required)
         The files the stage creates or changes, a list of paths inside
         the project folder ("reports/competitors.md"). The engine's own
@@ -89,8 +88,8 @@ any language; only the field names are fixed.
         ".agent-teams" or ".git", no Windows drive letter. Without it
         the owner is asked what must come out of the stage.
     ``done_when`` (required)
-        How to see that the stage is done, a list of short texts ("в
-        таблице не меньше пяти конкурентов"). Each becomes a criterion
+        How to see that the stage is done, a list of short texts (say,
+        "at least five competitors in the table"). Each becomes a criterion
         that is confirmed by a person. Without it the owner is asked
         how to see that the stage is done.
     ``after``
@@ -127,7 +126,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import validation, viewmodel
+from . import i18n, validation, viewmodel
 from .errors import UsageError
 from .validation import (TEXT_LIMITS, find_cycle, find_write_overlaps,
                          normalize_path, validate_team_spec)
@@ -151,28 +150,24 @@ SPECIALISTS = {
     "specialist": None,
 }
 DEFAULT_SPECIALIST = "specialist"
-DEFAULT_TITLE = "AI-команда"
-_RESULT_LINE = "Ожидаемый результат: "
-_CHECK_PASSED = "команда проходит: "
+RESULT_LINE = "onboarding.result_line"
+CHECK_PASSED = "onboarding.check_passed"
 
-# The four questions, the most important first.
-_ASK_REQUEST = "Что вы просите команду сделать?"
-_ASK_STAGES = "Из каких этапов состоит работа? Назовите хотя бы один этап."
-_ASK_WRITES = ("Какие файлы должны получиться на {stage}? Назовите хотя бы один "
-               "файл, который этот этап создаст или изменит.")
-_ASK_DONE = "Как понять, что {stage} готов и можно двигаться дальше?"
+# The four questions, the most important first: the keys of their messages.
+ASK_REQUEST = "onboarding.question.request"
+ASK_STAGES = "onboarding.question.stages"
+ASK_WRITES = "onboarding.question.writes"
+ASK_DONE = "onboarding.question.done"
 
-# The fault of a file, by the class the engine's own rule gives it.
-_PATH_FAULTS = {
-    "ABSOLUTE": "Файл «{file}» в {stage} указан как путь от начала диска. "
-                "Нужен путь внутри папки проекта, например «reports/competitors.md».",
-    "TRAVERSAL": "В имени файла «{file}» в {stage} есть «..». Нужен простой путь "
-                 "внутри папки проекта, например «docs/notes.md».",
-    "RESERVED": "Файл «{file}» в {stage} лежит в служебной папке, которую система "
-                "бережёт для себя. Выберите другое место внутри проекта.",
-    "": "Файл «{file}» в {stage} записан так, что система его не примет. "
-        "Нужен простой путь внутри папки проекта, например «docs/notes.md».",
-}
+# The fault of a file, by the class the engine's own rule gives it: the
+# key of the message for each class, and the one for an unknown class.
+_PATH_FAULTS = {"ABSOLUTE": "absolute", "TRAVERSAL": "traversal",
+                "RESERVED": "reserved", "INVALID_CHARS": "plain"}
+
+
+def default_title() -> str:
+    """The name of the team when the brief gave none."""
+    return i18n.t("onboarding.default_title")
 
 _TASK_ID = "stage-"
 _AGENT_ID = "spec-"
@@ -205,7 +200,8 @@ class _Stage:
     @property
     def stem(self) -> str:
         """How the stage is named in a sentence: by its title or by its place."""
-        return f"«{self.title}»" if self.title else f"номер {self.n}"
+        key = "onboarding.stage.stem_title" if self.title else "onboarding.stage.stem_number"
+        return i18n.t(key, title=self.title, n=self.n)
 
     def say(self, text: str) -> None:
         """A problem about this stage."""
@@ -219,42 +215,36 @@ class _Stage:
 def _kind(value: object) -> str:
     """What a value of the wrong shape is, in words."""
     if isinstance(value, bool):
-        return "ответом «да» или «нет»"
-    if isinstance(value, str):
-        return "одним текстом"
-    if isinstance(value, (int, float)):
-        return "числом"
-    if isinstance(value, dict):
-        return "одним набором полей"
-    if isinstance(value, (list, tuple)):
-        return "списком"
-    if value is None:
-        return "пустотой"
-    return "чем-то другим"
-
-
-def _count(n: object, one: str, few: str, many: str) -> str:
-    """A count with the right ending: 1 специалист, 2 специалиста, 5 специалистов."""
-    if isinstance(n, bool) or not isinstance(n, (int, float)):
-        return f"{n} {many}"
-    if n != int(n):
-        return f"{n} {few}"             # a fraction: 1.5 доллара
-    n = int(n)
-    last, tenth = n % 10, n % 100
-    if last == 1 and tenth != 11:
-        word = one
-    elif last in (2, 3, 4) and tenth not in (12, 13, 14):
-        word = few
+        key = "bool"
+    elif isinstance(value, str):
+        key = "str"
+    elif isinstance(value, (int, float)):
+        key = "number"
+    elif isinstance(value, dict):
+        key = "dict"
+    elif isinstance(value, (list, tuple)):
+        key = "list"
+    elif value is None:
+        key = "none"
     else:
-        word = many
-    return f"{n} {word}"
+        key = "other"
+    return i18n.t(f"onboarding.kind.{key}")
+
+
+def _count(n: object, family: str) -> str:
+    """A count with the right ending (1 or 5, few and many in Russian).
+    ``family`` is the key of the plural message. A fraction keeps the
+    few form (1.5 доллара), as a number between two and four does."""
+    if not isinstance(n, bool) and isinstance(n, (int, float)) and n != int(n):
+        return i18n.t(f"onboarding.count.{family}", n=n, _form="few")
+    return i18n.t(f"onboarding.count.{family}", n=n)
 
 
 def _and(parts: list[str]) -> str:
-    """A list inside a sentence: «A»; «A» и «B»; «A», «B» и «C»."""
+    """A list inside a sentence, joined the way the language joins it."""
     if len(parts) < 2:
         return "".join(parts)
-    return ", ".join(parts[:-1]) + " и " + parts[-1]
+    return ", ".join(parts[:-1]) + i18n.t("onboarding.and") + parts[-1]
 
 
 def _is_money(value: object) -> bool:
@@ -281,16 +271,19 @@ def _all_texts(value: list) -> bool:
     return all(isinstance(item, str) and item.strip() for item in value)
 
 
-def _read_text(value: object, say, subject: str, verb: str = "должно быть") -> str | None:
+def _read_text(value: object, say, subject: str, verb: str | None = None) -> str | None:
     """A field that must be one text; None when it is absent or unusable.
 
     A blank text is as good as an absent one. A value of another shape
-    is a problem, said once.
+    is a problem, said once. ``subject`` and ``verb`` are keys of
+    messages; without a verb the neutral one is used.
     """
     if value is None:
         return None
     if not isinstance(value, str):
-        say(f"{subject} {verb} одним текстом, а не {_kind(value)}.")
+        say(i18n.t("onboarding.read.text", subject=subject,
+                   verb=verb or i18n.t("onboarding.read.default_verb"),
+                   kind=_kind(value)))
         return None
     return value if value.strip() else None
 
@@ -298,18 +291,18 @@ def _read_text(value: object, say, subject: str, verb: str = "должно бы�
 def _read_list(value: object, say, subject: str, each: str) -> list[str]:
     """A field that must be a list of texts: the texts found, possibly few.
 
-    ``subject`` and ``each`` end with the verb ("Ограничения должны",
-    "Каждое ограничение должно"). None and an empty list are both
+    ``subject`` and ``each`` are the words that name the field. None
+    and an empty list are both
     "nothing" and are not a problem here: the caller decides whether
     nothing is asked for.
     """
     if value is None:
         return []
     if not _is_list(value):
-        say(f"{subject} быть списком, а не {_kind(value)}.")
+        say(i18n.t("onboarding.read.list", subject=subject, kind=_kind(value)))
         return []
     if not _all_texts(value):
-        say(f"{each} быть одним текстом, без пустых строк.")
+        say(i18n.t("onboarding.read.item", each=each))
     return _texts(value)
 
 
@@ -323,27 +316,27 @@ def _path_fault(file: str) -> str | None:
     try:
         normalize_path(Path("."), file, check_fs=False)
     except UsageError as exc:
-        return _PATH_FAULTS.get(validation._path_code(exc), _PATH_FAULTS[""])
+        fault = _PATH_FAULTS.get(validation._path_code(exc), "plain")
+        return lambda stage: i18n.t(f"onboarding.path_fault.{fault}",
+                                    file=file, stage=stage)
     return None
 
 
 def _names(stages) -> str:
-    """Stages as a sentence begins: «Этап «A» и этап номер 2»."""
-    names = _and([f"этап {stage.stem}" for stage in stages])
+    """Stages as a sentence begins: the first letter raised."""
+    names = _and([i18n.t("onboarding.names.stage", stem=stage.stem) for stage in stages])
     return names[0].upper() + names[1:]
 
 
 def _overlap_words(stage: _Stage, others: list, files: list[str]) -> str:
     """A stage that changes a place other stages change too, with no order between them."""
-    names = _and([f"этап {other.stem}" for other in others])
+    names = _and([i18n.t("onboarding.names.stage", stem=other.stem) for other in others])
     if len(files) == 1:
-        what = f"меняет файл «{files[0]}», который меняют ещё {names}"
+        what = i18n.t("onboarding.overlap.file_what", file=files[0], others=names)
     else:
-        listed = ", ".join(f"«{file}»" for file in files)
-        what = f"меняет место в проекте, которое меняют ещё {names} ({listed})"
-    return (f"{_names([stage])} {what}, но не сказано, какой из них идёт раньше: "
-            "один может затереть работу другого. Укажите порядок этапов или "
-            "доверьте это место только одному из них.")
+        listed = ", ".join(f"\"{file}\"" for file in files)
+        what = i18n.t("onboarding.overlap.place_what", others=names, listed=listed)
+    return i18n.t("onboarding.overlap.file", names=_names([stage]), what=what)
 
 
 # ---------------------------------------------------------------- shapes
@@ -358,7 +351,7 @@ def _acceptance(stage: _Stage) -> list[dict]:
                     (text for text in stage.done_when if text.strip()), 1)]
     if stage.check is not None:
         criteria.append({"id": f"AC-{len(criteria) + 1:03d}",
-                         "description": _CHECK_PASSED + stage.check,
+                         "description": i18n.t(CHECK_PASSED) + stage.check,
                          "type": "test", "verification": stage.check})
     return criteria
 
@@ -442,14 +435,11 @@ def _unsaid(errors, stages: list[_Stage], goal_said: bool, title_said: bool,
                 if "title" in issue.message and title_said:
                     continue
         if issue.code == "E_CONFIG_INVALID":
-            what = ("Дополнительные настройки написаны с ошибкой: руководитель команды "
-                    "должен их поправить.")
+            what = i18n.t("onboarding.problem.config")
         elif stage is not None:
-            what = (f"Система не приняла этап {stage.stem}: руководитель команды должен "
-                    "посмотреть подробности и поправить его.")
+            what = i18n.t("onboarding.problem.stage", stem=stage.stem)
         else:
-            what = ("Система не приняла план целиком: руководитель команды должен "
-                    "посмотреть подробности и поправить его.")
+            what = i18n.t("onboarding.problem.plan")
         extra.append({"stage": stage.title if stage else None, "what": what,
                       "detail": issue.message})
     return extra
@@ -461,9 +451,10 @@ def _plan(title: str, goal: str, budget, constraints: list[str], materials: list
     roles: dict[str, int] = {}
     for stage in stages:
         roles[stage.role] = roles.get(stage.role, 0) + 1
-    money = (f"бюджет {_count(budget, 'доллар', 'доллара', 'долларов')}"
-             if budget is not None else "бюджет не согласован")
-    limits = "ограничения: " + ", ".join(constraints) if constraints else "ограничений нет"
+    money = (i18n.t("onboarding.plan.budget", money=_count(budget, "dollar"))
+             if budget is not None else i18n.t("onboarding.plan.budget_unset"))
+    limits = (i18n.t("onboarding.plan.limits", list=", ".join(constraints))
+              if constraints else i18n.t("onboarding.plan.no_limits"))
     return {
         "title": title,
         "goal": goal,
@@ -483,16 +474,18 @@ def _plan(title: str, goal: str, budget, constraints: list[str], materials: list
         "materials": list(materials),
         "deadline": deadline,
         "quality": list(quality),
-        "summary": (f"В работе {_count(len(roles), 'специалист', 'специалиста', 'специалистов')}"
-                    f" и {_count(len(stages), 'этап', 'этапа', 'этапов')}, "
-                    f"{money}, {limits}."),
+        "summary": i18n.t("onboarding.plan.summary",
+                           specialists=_count(len(roles), "specialist"),
+                           stages=_count(len(stages), "stage"),
+                           budget=money, limits=limits),
     }
 
 
 # ---------------------------------------------------------------- review
 
 
-def review(brief: dict) -> dict:
+@i18n.in_language
+def review(brief: dict, lang: str | None = None) -> dict:
     """Answer a brief: the questions, the problems, the plan and the specification.
 
     ``ok`` is True only when no question and no problem is left; only
@@ -520,73 +513,75 @@ def review(brief: dict) -> dict:
     if isinstance(request, str) and request.strip():
         request_text = request
         if len(request) > TEXT_LIMITS["goal"]:
-            say(f"Просьба команде длиннее {TEXT_LIMITS['goal']} знаков: сократите её, "
-                "подробности можно перенести в описания этапов.")
+            say(i18n.t("onboarding.brief.goal_long", n=TEXT_LIMITS["goal"]))
             goal_said = True
     elif request is None or isinstance(request, str):
-        questions.append(_ASK_REQUEST)
+        questions.append(i18n.t(ASK_REQUEST))
         goal_said = True
     else:
-        say(f"Просьба команде должна быть одним текстом, а не {_kind(request)}.")
+        say(i18n.t("onboarding.brief.goal_kind", kind=_kind(request)))
         goal_said = True
 
-    result = _read_text(brief.get("result"), say, "Описание ожидаемого результата")
+    result = _read_text(brief.get("result"), say,
+                        i18n.t("onboarding.brief.subject_result"))
     goal = request_text
     if result:
-        goal += "\n" + _RESULT_LINE + result
+        goal += "\n" + i18n.t(RESULT_LINE) + result
         if not goal_said and len(goal) > TEXT_LIMITS["goal"]:
-            say(f"Просьба команде вместе с ожидаемым результатом длиннее "
-                f"{TEXT_LIMITS['goal']} знаков: сократите один из них.")
+            say(i18n.t("onboarding.brief.goal_with_result_long",
+                       n=TEXT_LIMITS["goal"]))
             goal_said = True
 
     # ---- the name of the team
     title = brief.get("title")
     if title is not None and not isinstance(title, str):
-        say(f"Название команды должно быть одним текстом, а не {_kind(title)}.")
+        say(i18n.t("onboarding.brief.title_kind", kind=_kind(title)))
         title = None
     elif isinstance(title, str):
         if not title.strip():
             title = None
         elif len(title) > TEXT_LIMITS["title"]:
-            say(f"Название команды длиннее {TEXT_LIMITS['title']} знаков: сократите его.")
+            say(i18n.t("onboarding.brief.title_long", n=TEXT_LIMITS["title"]))
             title_said = True
     if title is None:
         # The first 120 signs of the request, as they are. Blank lines
         # before its first word are not a name, so they are skipped.
-        title = request_text.lstrip()[:TEXT_LIMITS["title"]] or DEFAULT_TITLE
+        title = request_text.lstrip()[:TEXT_LIMITS["title"]] or default_title()
 
     # ---- what may be absent and is never asked for
-    constraints = _read_list(brief.get("constraints"), say, "Ограничения должны",
-                             "Каждое ограничение должно")
-    materials = _read_list(brief.get("materials"), say, "Материалы должны",
-                           "Каждый материал должен")
-    quality = _read_list(brief.get("quality"), say, "Требования к качеству должны",
-                         "Каждое требование к качеству должно")
-    deadline = _read_text(brief.get("deadline"), say, "Срок", "должен быть")
+    constraints = _read_list(brief.get("constraints"), say,
+                             i18n.t("onboarding.brief.subject_constraints"),
+                             i18n.t("onboarding.brief.each_constraints"))
+    materials = _read_list(brief.get("materials"), say,
+                           i18n.t("onboarding.brief.subject_materials"),
+                           i18n.t("onboarding.brief.each_materials"))
+    quality = _read_list(brief.get("quality"), say,
+                         i18n.t("onboarding.brief.subject_quality"),
+                         i18n.t("onboarding.brief.each_quality"))
+    deadline = _read_text(brief.get("deadline"), say,
+                          i18n.t("onboarding.brief.subject_deadline"),
+                          i18n.t("onboarding.brief.deadline_verb"))
 
     budget = brief.get("budget_usd")
     if budget is not None and not _is_money(budget):
-        say("Бюджет записан не как сумма: нужно одно число больше нуля (в долларах) "
-            "или ничего, если бюджет ещё не согласован.")
+        say(i18n.t("onboarding.brief.budget_kind"))
         budget = None
 
     config = brief.get("config")
     if config is None:
         config = {}
     elif not isinstance(config, dict):
-        say("Дополнительные настройки должны быть набором пар «имя: значение», "
-            f"а не {_kind(config)}.")
+        say(i18n.t("onboarding.brief.config_kind", kind=_kind(config)))
         config = {}
 
     # ---- the stages
     raw_stages = brief.get("stages")
     if raw_stages is None or (_is_list(raw_stages) and not raw_stages):
-        questions.append(_ASK_STAGES)
+        questions.append(i18n.t(ASK_STAGES))
         stages_said = True
         raw_stages = []
     elif not _is_list(raw_stages):
-        say(f"Этапы должны быть списком, где каждый этап описан отдельно, "
-            f"а не {_kind(raw_stages)}.")
+        say(i18n.t("onboarding.brief.stages_kind", kind=_kind(raw_stages)))
         stages_said = True
         raw_stages = []
 
@@ -594,44 +589,43 @@ def review(brief: dict) -> dict:
     first_named: dict[str, int] = {}      # a title and the first stage that has it
     for n, raw in enumerate(raw_stages, 1):
         if not isinstance(raw, dict):
-            say(f"Этап номер {n} описан неверно: каждый этап нужно описать отдельно, "
-                f"с названием, файлами и условиями готовности, а не {_kind(raw)}.")
+            say(i18n.t("onboarding.brief.stage_kind", n=n, kind=_kind(raw)))
             continue
         stage = _Stage(n)
         name = raw.get("title")
         if name is None or (isinstance(name, str) and not name.strip()):
-            stage.say(f"У этапа номер {n} нет названия: дайте каждому этапу своё название.")
+            stage.say(i18n.t("onboarding.brief.stage_no_title", n=n))
         elif not isinstance(name, str):
-            stage.say(f"Название этапа номер {n} должно быть одним текстом, "
-                      f"а не {_kind(name)}.")
+            stage.say(i18n.t("onboarding.brief.stage_title_kind", n=n, kind=_kind(name)))
         else:
             stage.title = name.strip()
             first = first_named.setdefault(stage.title, n)
             if first != n:
-                stage.say(f"Название «{stage.title}» использовано дважды: так названы "
-                          f"этапы номер {first} и {n}. У каждого этапа должно быть "
-                          "своё название.")
+                stage.say(i18n.t("onboarding.brief.title_twice",
+                                 title=stage.title, first=first, n=n))
         stages.append(stage)
-        in_stage, of_stage, the_stage = (f"этап{ending} {stage.stem}"
-                                          for ending in ("е", "а", ""))
+        in_stage = i18n.t("onboarding.brief.in_stage", stem=stage.stem)
+        of_stage = i18n.t("onboarding.brief.of_stage", stem=stage.stem)
+        the_stage = i18n.t("onboarding.brief.the_stage", stem=stage.stem)
 
-        stage.description = _read_text(raw.get("description"), stage.say,
-                                       f"Описание {of_stage}")
+        stage.description = _read_text(
+            raw.get("description"), stage.say,
+            i18n.t("onboarding.brief.subject_description", stage=of_stage))
         if stage.description is not None and \
                 len(stage.description) > TEXT_LIMITS["description"]:
-            stage.say(f"Описание {of_stage} длиннее {TEXT_LIMITS['description']} знаков: "
-                      "сократите его.")
+            stage.say(i18n.t("onboarding.brief.description_long",
+                             stage=of_stage, n=TEXT_LIMITS["description"]))
 
         key = raw.get("specialist")
         if key is None or (isinstance(key, str) and not key.strip()):
             key = DEFAULT_SPECIALIST        # not given: the default specialist
         elif not isinstance(key, str):
-            stage.say(f"Специалист {of_stage} должен быть назван одним словом "
-                      f"из списка специалистов, а не {_kind(key)}.")
+            stage.say(i18n.t("onboarding.brief.specialist_kind",
+                             stage=of_stage, kind=_kind(key)))
             key = DEFAULT_SPECIALIST
         elif key.strip() not in SPECIALISTS:
-            stage.say(f"В {in_stage} выбран специалист, которого нет в списке "
-                      f"возможных («{key.strip()}»).")
+            stage.say(i18n.t("onboarding.brief.specialist_unknown",
+                             stage=in_stage, name=key.strip()))
             key = DEFAULT_SPECIALIST
         key = key.strip()
         stage.lens = SPECIALISTS[key]
@@ -640,30 +634,33 @@ def review(brief: dict) -> dict:
         raw_writes = raw.get("writes")
         if raw_writes is None or (_is_list(raw_writes) and not raw_writes):
             stage.flagged = True
-            ask_files.append(_ASK_WRITES.format(stage=in_stage))      # "на этапе «X»"
-        stage.writes = _read_list(raw_writes, stage.say, f"В {in_stage} список файлов должен",
-                                  f"В {in_stage} каждый файл должен")
+            ask_files.append(i18n.t(ASK_WRITES, stage=in_stage))
+        stage.writes = _read_list(
+            raw_writes, stage.say,
+            i18n.t("onboarding.brief.subject_files", stage=in_stage),
+            i18n.t("onboarding.brief.each_files", stage=in_stage))
         for file in stage.writes:
             if file.strip():
                 fault = _path_fault(file)
                 if fault:
-                    stage.say(fault.format(file=file, stage=in_stage))
+                    stage.say(fault(in_stage))
 
         raw_done = raw.get("done_when")
         if raw_done is None or (_is_list(raw_done) and not raw_done):
             stage.flagged = True
-            ask_done.append(_ASK_DONE.format(stage=the_stage))
-        stage.done_when = _read_list(raw_done, stage.say,
-                                     f"В {in_stage} условия готовности должны",
-                                     f"В {in_stage} каждое условие готовности должно")
-        stage.after = _read_list(raw.get("after"), stage.say,
-                                 f"В {in_stage} список этапов, после которых он "
-                                 "начинается, должен",
-                                 f"В {in_stage} каждый этап, после которого начинается "
-                                 "этот, должен")
-        stage.check = _read_text(raw.get("check"), stage.say,
-                                 f"В {in_stage} команда для автоматической проверки",
-                                 "должна быть")
+            ask_done.append(i18n.t(ASK_DONE, stage=the_stage))
+        stage.done_when = _read_list(
+            raw_done, stage.say,
+            i18n.t("onboarding.brief.subject_done_when", stage=in_stage),
+            i18n.t("onboarding.brief.each_done_when", stage=in_stage))
+        stage.after = _read_list(
+            raw.get("after"), stage.say,
+            i18n.t("onboarding.brief.subject_after", stage=in_stage),
+            i18n.t("onboarding.brief.each_after", stage=in_stage))
+        stage.check = _read_text(
+            raw.get("check"), stage.say,
+            i18n.t("onboarding.brief.subject_check", stage=in_stage),
+            i18n.t("onboarding.brief.check_verb"))
 
     # ---- what each stage waits for, by title
     by_title: dict[str, _Stage] = {}
@@ -676,12 +673,10 @@ def review(brief: dict) -> dict:
                 continue                    # a blank line: already said with the list
             other = by_title.get(other_name.strip())
             if other is None:
-                stage.say(f"В этапе {stage.stem} сказано, что он идёт после этапа "
-                          f"«{other_name.strip()}», но этапа с таким названием в плане нет. "
-                          "Проверьте название или уберите его из списка.")
+                stage.say(i18n.t("onboarding.brief.after_unknown",
+                                 stem=stage.stem, name=other_name.strip()))
             elif other is stage:
-                stage.say(f"Этап {stage.stem} не может ждать сам себя: так работа "
-                          "никогда не начнётся.")
+                stage.say(i18n.t("onboarding.brief.after_self", stem=stage.stem))
             elif other.n not in stage.waits_for:
                 stage.waits_for.append(other.n)
 
@@ -701,8 +696,7 @@ def review(brief: dict) -> dict:
         places = {_place(task_id) for task_id in circle}
         members = [by_place[place] for place in sorted(places)]
         for member in members:
-            member.say(f"{_names(members)} ждут друг друга по кругу: так работа никогда "
-                       "не начнётся. Укажите, какой из них идёт первым.")
+            member.say(i18n.t("onboarding.brief.cycle", names=_names(members)))
         gone = set(circle)
         left = [task for task in left if task["id"] not in gone]
 
@@ -730,8 +724,7 @@ def review(brief: dict) -> dict:
         extra = _unsaid(errors, stages, goal_said, title_said, stages_said)
     except Exception as exc:            # the answer must never be lost to a crash
         extra = [{"stage": None,
-                  "what": "Система не смогла проверить план: руководитель команды должен "
-                          "посмотреть подробности.",
+                  "what": i18n.t("onboarding.problem.unchecked"),
                   "detail": f"{type(exc).__name__}: {exc}"}]
 
     # The request, then the stages, then the files of every stage, then

@@ -1,0 +1,351 @@
+{
+  "onboarding.default_title": {
+    "en": "AI team",
+    "ru": "AI-команда"
+  },
+  "onboarding.result_line": {
+    "en": "Expected result: ",
+    "ru": "Ожидаемый результат: "
+  },
+  "onboarding.check_passed": {
+    "en": "the team passes: ",
+    "ru": "команда проходит: "
+  },
+  "onboarding.question.request": {
+    "en": "What are you asking the team to do?",
+    "ru": "Что вы просите команду сделать?"
+  },
+  "onboarding.question.stages": {
+    "en": "What stages does the work consist of? Name at least one stage.",
+    "ru": "Из каких этапов состоит работа? Назовите хотя бы один этап."
+  },
+  "onboarding.question.writes": {
+    "en": "What files should appear at {stage}? Name at least one file this stage will create or change.",
+    "ru": "Какие файлы должны получиться на {stage}? Назовите хотя бы один файл, который этот этап создаст или изменит."
+  },
+  "onboarding.question.done": {
+    "en": "How will you know that {stage} is ready and the work can move on?",
+    "ru": "Как понять, что {stage} готов и можно двигаться дальше?"
+  },
+  "onboarding.path_fault.plain": {
+    "en": "The file \"{file}\" in {stage} is written so that the system will not take it. A simple path inside the project folder is needed, for example \"docs/notes.md\".",
+    "ru": "Файл «{file}» в {stage} записан так, что система его не примет. Нужен простой путь внутри папки проекта, например «docs/notes.md»."
+  },
+  "onboarding.stage.stem_title": {
+    "en": "\"{title}\"",
+    "ru": "«{title}»"
+  },
+  "onboarding.stage.stem_number": {
+    "en": "number {n}",
+    "ru": "номер {n}"
+  },
+  "onboarding.kind.bool": {
+    "en": "a yes or no answer",
+    "ru": "ответом «да» или «нет»"
+  },
+  "onboarding.kind.str": {
+    "en": "one text",
+    "ru": "одним текстом"
+  },
+  "onboarding.kind.number": {
+    "en": "a number",
+    "ru": "числом"
+  },
+  "onboarding.kind.dict": {
+    "en": "one set of fields",
+    "ru": "одним набором полей"
+  },
+  "onboarding.kind.list": {
+    "en": "a list",
+    "ru": "списком"
+  },
+  "onboarding.kind.none": {
+    "en": "emptiness",
+    "ru": "пустотой"
+  },
+  "onboarding.kind.other": {
+    "en": "something else",
+    "ru": "чем-то другим"
+  },
+  "onboarding.count.dollar": {
+    "en": {
+      "one": "{n} dollar",
+      "other": "{n} dollars"
+    },
+    "ru": {
+      "one": "{n} доллар",
+      "few": "{n} доллара",
+      "other": "{n} долларов"
+    }
+  },
+  "onboarding.count.specialist": {
+    "en": {
+      "one": "{n} specialist",
+      "other": "{n} specialists"
+    },
+    "ru": {
+      "one": "{n} специалист",
+      "few": "{n} специалиста",
+      "other": "{n} специалистов"
+    }
+  },
+  "onboarding.count.stage": {
+    "en": {
+      "one": "{n} stage",
+      "other": "{n} stages"
+    },
+    "ru": {
+      "one": "{n} этап",
+      "few": "{n} этапа",
+      "other": "{n} этапов"
+    }
+  },
+  "onboarding.count.fraction": {
+    "en": "{n}",
+    "ru": "{n}"
+  },
+  "onboarding.read.text": {
+    "en": "{subject} {verb} one text, not {kind}.",
+    "ru": "{subject} {verb} одним текстом, а не {kind}."
+  },
+  "onboarding.read.list": {
+    "en": "{subject} be a list, not {kind}.",
+    "ru": "{subject} быть списком, а не {kind}."
+  },
+  "onboarding.read.item": {
+    "en": "{each} be one text, without empty lines.",
+    "ru": "{each} быть одним текстом, без пустых строк."
+  },
+  "onboarding.read.default_verb": {
+    "en": "must be",
+    "ru": "должно быть"
+  },
+  "onboarding.names.stage": {
+    "en": "the stage {stem}",
+    "ru": "этап {stem}"
+  },
+  "onboarding.names.stages": {
+    "en": "{names}",
+    "ru": "{names}"
+  },
+  "onboarding.and": {
+    "en": " and ",
+    "ru": " и "
+  },
+  "onboarding.overlap.file": {
+    "en": "{names} {what}, but which of them goes first is not said: one can erase the work of another. Give the order of the stages, or trust this place to only one of them.",
+    "ru": "{names} {what}, но не сказано, какой из них идёт раньше: один может затереть работу другого. Укажите порядок этапов или доверьте это место только одному из них."
+  },
+  "onboarding.overlap.file_what": {
+    "en": "changes the file \"{file}\", which {others} also change",
+    "ru": "меняет файл «{file}», который меняют ещё {others}"
+  },
+  "onboarding.overlap.place_what": {
+    "en": "changes a place in the project that {others} also change ({listed})",
+    "ru": "меняет место в проекте, которое меняют ещё {others} ({listed})"
+  },
+  "onboarding.problem.config": {
+    "en": "The extra settings are written with a fault: the team lead has to correct them.",
+    "ru": "Дополнительные настройки написаны с ошибкой: руководитель команды должен их поправить."
+  },
+  "onboarding.problem.stage": {
+    "en": "The system did not take the stage {stem}: the team lead has to look at the details and correct it.",
+    "ru": "Система не приняла этап {stem}: руководитель команды должен посмотреть подробности и поправить его."
+  },
+  "onboarding.problem.plan": {
+    "en": "The system did not take the plan as a whole: the team lead has to look at the details and correct it.",
+    "ru": "Система не приняла план целиком: руководитель команды должен посмотреть подробности и поправить его."
+  },
+  "onboarding.problem.unchecked": {
+    "en": "The system could not check the plan: the team lead has to look at the details.",
+    "ru": "Система не смогла проверить план: руководитель команды должен посмотреть подробности."
+  },
+  "onboarding.plan.budget": {
+    "en": "a budget of {money}",
+    "ru": "бюджет {money}"
+  },
+  "onboarding.plan.budget_unset": {
+    "en": "no budget agreed",
+    "ru": "бюджет не согласован"
+  },
+  "onboarding.plan.limits": {
+    "en": "constraints: {list}",
+    "ru": "ограничения: {list}"
+  },
+  "onboarding.plan.no_limits": {
+    "en": "no constraints",
+    "ru": "ограничений нет"
+  },
+  "onboarding.plan.summary": {
+    "en": "The work takes {specialists} and {stages}, {budget}, {limits}.",
+    "ru": "В работе {specialists} и {stages}, {budget}, {limits}."
+  },
+  "onboarding.brief.goal_long": {
+    "en": "The request to the team is longer than {n} signs: make it shorter; the details can move into the descriptions of the stages.",
+    "ru": "Просьба команде длиннее {n} знаков: сократите её, подробности можно перенести в описания этапов."
+  },
+  "onboarding.brief.goal_kind": {
+    "en": "The request to the team must be one text, not {kind}.",
+    "ru": "Просьба команде должна быть одним текстом, а не {kind}."
+  },
+  "onboarding.brief.goal_with_result_long": {
+    "en": "The request to the team together with the expected result is longer than {n} signs: make one of them shorter.",
+    "ru": "Просьба команде вместе с ожидаемым результатом длиннее {n} знаков: сократите один из них."
+  },
+  "onboarding.brief.title_kind": {
+    "en": "The name of the team must be one text, not {kind}.",
+    "ru": "Название команды должно быть одним текстом, а не {kind}."
+  },
+  "onboarding.brief.title_long": {
+    "en": "The name of the team is longer than {n} signs: make it shorter.",
+    "ru": "Название команды длиннее {n} знаков: сократите его."
+  },
+  "onboarding.brief.subject_result": {
+    "en": "The description of the expected result",
+    "ru": "Описание ожидаемого результата"
+  },
+  "onboarding.brief.subject_constraints": {
+    "en": "The constraints must",
+    "ru": "Ограничения должны"
+  },
+  "onboarding.brief.each_constraints": {
+    "en": "Every constraint must",
+    "ru": "Каждое ограничение должно"
+  },
+  "onboarding.brief.subject_materials": {
+    "en": "The materials must",
+    "ru": "Материалы должны"
+  },
+  "onboarding.brief.each_materials": {
+    "en": "Every material must",
+    "ru": "Каждый материал должен"
+  },
+  "onboarding.brief.subject_quality": {
+    "en": "The requirements for quality must",
+    "ru": "Требования к качеству должны"
+  },
+  "onboarding.brief.each_quality": {
+    "en": "Every requirement for quality must",
+    "ru": "Каждое требование к качеству должно"
+  },
+  "onboarding.brief.subject_deadline": {
+    "en": "The deadline",
+    "ru": "Срок"
+  },
+  "onboarding.brief.deadline_verb": {
+    "en": "must be",
+    "ru": "должен быть"
+  },
+  "onboarding.brief.budget_kind": {
+    "en": "The budget is not written as a sum: one number above zero is needed (in US dollars), or nothing if no budget is agreed yet.",
+    "ru": "Бюджет записан не как сумма: нужно одно число больше нуля (в долларах) или ничего, если бюджет ещё не согласован."
+  },
+  "onboarding.brief.config_kind": {
+    "en": "The extra settings must be a set of \"name: value\" pairs, not {kind}.",
+    "ru": "Дополнительные настройки должны быть набором пар «имя: значение», а не {kind}."
+  },
+  "onboarding.brief.stages_kind": {
+    "en": "The stages must be a list, with every stage described on its own, not {kind}.",
+    "ru": "Этапы должны быть списком, где каждый этап описан отдельно, а не {kind}."
+  },
+  "onboarding.brief.stage_kind": {
+    "en": "Stage number {n} is written wrongly: every stage has to be described on its own, with a name, files and conditions of readiness, not {kind}.",
+    "ru": "Этап номер {n} описан неверно: каждый этап нужно описать отдельно, с названием, файлами и условиями готовности, а не {kind}."
+  },
+  "onboarding.brief.stage_no_title": {
+    "en": "Stage number {n} has no name: give every stage a name of its own.",
+    "ru": "У этапа номер {n} нет названия: дайте каждому этапу своё название."
+  },
+  "onboarding.brief.stage_title_kind": {
+    "en": "The name of stage number {n} must be one text, not {kind}.",
+    "ru": "Название этапа номер {n} должно быть одним текстом, а не {kind}."
+  },
+  "onboarding.brief.title_twice": {
+    "en": "The name \"{title}\" is used twice: stages number {first} and {n} are called so. Every stage must have a name of its own.",
+    "ru": "Название «{title}» использовано дважды: так названы этапы номер {first} и {n}. У каждого этапа должно быть своё название."
+  },
+  "onboarding.brief.in_stage": {
+    "en": "the stage {stem}",
+    "ru": "этапе {stem}"
+  },
+  "onboarding.brief.of_stage": {
+    "en": "of the stage {stem}",
+    "ru": "этапа {stem}"
+  },
+  "onboarding.brief.the_stage": {
+    "en": "the stage {stem}",
+    "ru": "этап {stem}"
+  },
+  "onboarding.brief.subject_description": {
+    "en": "The description of {stage}",
+    "ru": "Описание {stage}"
+  },
+  "onboarding.brief.description_long": {
+    "en": "The description of {stage} is longer than {n} signs: make it shorter.",
+    "ru": "Описание {stage} длиннее {n} знаков: сократите его."
+  },
+  "onboarding.brief.specialist_kind": {
+    "en": "The specialist of {stage} must be named with one word from the list of specialists, not {kind}.",
+    "ru": "Специалист {stage} должен быть назван одним словом из списка специалистов, а не {kind}."
+  },
+  "onboarding.brief.specialist_unknown": {
+    "en": "In {stage} a specialist is chosen that is not in the list of possible ones (\"{name}\").",
+    "ru": "В {stage} выбран специалист, которого нет в списке возможных («{name}»)."
+  },
+  "onboarding.brief.subject_files": {
+    "en": "In {stage} the list of files must",
+    "ru": "В {stage} список файлов должен"
+  },
+  "onboarding.brief.each_files": {
+    "en": "In {stage} every file must",
+    "ru": "В {stage} каждый файл должен"
+  },
+  "onboarding.brief.subject_done_when": {
+    "en": "In {stage} the conditions of readiness must",
+    "ru": "В {stage} условия готовности должны"
+  },
+  "onboarding.brief.each_done_when": {
+    "en": "In {stage} every condition of readiness must",
+    "ru": "В {stage} каждое условие готовности должно"
+  },
+  "onboarding.brief.subject_after": {
+    "en": "In {stage} the list of stages it comes after must",
+    "ru": "В {stage} список этапов, после которых он начинается, должен"
+  },
+  "onboarding.brief.each_after": {
+    "en": "In {stage} every stage this one comes after must",
+    "ru": "В {stage} каждый этап, после которого начинается этот, должен"
+  },
+  "onboarding.brief.subject_check": {
+    "en": "In {stage} the command for the automatic check",
+    "ru": "В {stage} команда для автоматической проверки"
+  },
+  "onboarding.brief.check_verb": {
+    "en": "must be",
+    "ru": "должна быть"
+  },
+  "onboarding.brief.after_unknown": {
+    "en": "The stage {stem} is said to come after the stage \"{name}\", but no stage with that name is in the plan. Check the name, or take it out of the list.",
+    "ru": "В этапе {stem} сказано, что он идёт после этапа «{name}», но этапа с таким названием в плане нет. Проверьте название или уберите его из списка."
+  },
+  "onboarding.brief.after_self": {
+    "en": "The stage {stem} cannot wait for itself: the work would never begin.",
+    "ru": "Этап {stem} не может ждать сам себя: так работа никогда не начнётся."
+  },
+  "onboarding.brief.cycle": {
+    "en": "{names} wait for each other in a circle: the work would never begin. Say which of them goes first.",
+    "ru": "{names} ждут друг друга по кругу: так работа никогда не начнётся. Укажите, какой из них идёт первым."
+  },
+  "onboarding.path_fault.absolute": {
+    "en": "The file \"{file}\" in {stage} is written as a path from the root of the disk. A path inside the project folder is needed, for example \"reports/competitors.md\".",
+    "ru": "Файл «{file}» в {stage} указан как путь от начала диска. Нужен путь внутри папки проекта, например «reports/competitors.md»."
+  },
+  "onboarding.path_fault.traversal": {
+    "en": "The name of the file \"{file}\" in {stage} holds \"..\". A simple path inside the project folder is needed, for example \"docs/notes.md\".",
+    "ru": "В имени файла «{file}» в {stage} есть «..». Нужен простой путь внутри папки проекта, например «docs/notes.md»."
+  },
+  "onboarding.path_fault.reserved": {
+    "en": "The file \"{file}\" in {stage} lies in a service folder the system keeps for itself. Choose another place inside the project.",
+    "ru": "Файл «{file}» в {stage} лежит в служебной папке, которую система бережёт для себя. Выберите другое место внутри проекта."
+  }
+}

@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from agent_teams import dashboard_server, engine
+from agent_teams import dashboard_server, engine, i18n
 from agent_teams.dashboard_server import DEFAULT_HOST, DEFAULT_PORT, _host_name, op_ui, serve
 from agent_teams.errors import UsageError
 
@@ -67,7 +67,11 @@ def call(port: int, method: str, path: str, *, host: str | None = None,
     return status, headers, data
 
 
-def get_json(port: int, path: str, **kw) -> dict:
+def get_json(port: int, path: str, lang: str = "ru", **kw) -> dict:
+    """A GET whose answer is read as JSON, in the language of the tests
+    (Russian, the reference words) unless the path names one."""
+    if "lang=" not in path:
+        path += ("&" if "?" in path else "?") + "lang=" + lang
     status, _headers, data = call(port, "GET", path, **kw)
     assert status == 200, (status, data)
     return json.loads(data)
@@ -99,8 +103,9 @@ class TestThePageCannotReachAnotherOrigin:
 
     def test_the_page_has_no_inline_script_style_or_handler(self):
         html = (PAGE / "index.html").read_text(encoding="utf-8")
+        # The words of the page (its dictionary), then the page itself.
         scripts = re.findall(r"<script\b[^>]*>", html)
-        assert scripts == ['<script src="/static/app.js">']
+        assert scripts == ['<script src="/static/i18n.js">', '<script src="/static/app.js">']
         assert not re.search(r"\sstyle\s*=", html)
         assert not re.search(r"\son[a-z]+\s*=", html)
         # The only http:// left is the XML namespace inside the favicon.
@@ -255,12 +260,45 @@ class TestTheAnswers:
     def test_status_and_events_are_the_light_answers(self, board):
         status = get_json(board["port"], "/api/status?team=t")
         assert set(status) == {"ok", "now", "run", "progress", "last_seq", "attention", "cost",
-                               "control"}       # whether the owner can act from this board
+                               "control",       # whether the owner can act from this board
+                               "lang"}          # the language of every word of the answer
         assert status["control"] is False
         events = get_json(board["port"], "/api/events?team=t")
         assert set(events) == {"ok", "events", "last_seq", "now"}
         newest = events["last_seq"]
         assert get_json(board["port"], f"/api/events?team=t&after={newest}")["events"] == []
+
+    def test_the_language_of_the_answer_is_the_one_asked_for(self, board):
+        # English is the language of the product; Russian is asked for by name.
+        assert get_json(board["port"], "/api/status?team=t&lang=en")["lang"] == "en"
+        assert get_json(board["port"], SNAPSHOT + "&lang=en")["lang"] == "en"
+        assert get_json(board["port"], "/api/status?team=t")["lang"] == "ru"      # what the tests read
+        assert get_json(board["port"], SNAPSHOT + "&lang=ru")["lang"] == "ru"
+        # Without a language a server thread speaks English.
+        _status, _headers, data = call(board["port"], "GET", SNAPSHOT)
+        assert json.loads(data)["lang"] == "en"
+
+    def test_a_language_the_product_does_not_speak_is_a_clear_400(self, board):
+        for path in (SNAPSHOT + "&lang=fr", "/api/status?team=t&lang=RU",
+                     "/api/report?team=t&lang=ru-RU"):
+            status, _headers, data = call(board["port"], "GET", path)
+            assert status == 400, (path, status)
+            assert "unknown language" in json.loads(data)["error"], path
+        # An empty value is no value: the language of the product.
+        _status, _headers, data = call(board["port"], "GET", "/api/status?team=t&lang=")
+        assert json.loads(data)["lang"] == "en"
+
+    def test_the_words_of_the_page_come_out_of_the_one_dictionary(self, board):
+        status, headers, data = call(board["port"], "GET", "/static/i18n.js")
+        assert status == 200 and headers["content-type"] == "text/javascript; charset=utf-8"
+        assert "default-src 'self'" in headers["content-security-policy"]
+        text = data.decode("utf-8")
+        assert text.startswith("window.AT_I18N = ") and text.rstrip().endswith(";")
+        words = json.loads(text[len("window.AT_I18N = "):].rstrip().rstrip(";"))
+        assert words["langs"] == ["en", "ru"] and words["default"] == "en"
+        # Only the messages of the page travel to the page, and they are the ones of the dictionary.
+        assert set(words["messages"]) == set(i18n.catalog("page"))
+        assert all(key.startswith("page.") for key in words["messages"])
 
     def test_the_report_is_served_as_a_file_to_keep(self, board):
         status, headers, data = call(board["port"], "GET", "/api/report?team=t")

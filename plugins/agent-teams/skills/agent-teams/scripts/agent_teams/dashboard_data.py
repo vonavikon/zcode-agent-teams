@@ -22,7 +22,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import analytics, planview, viewmodel
+from . import analytics, i18n, planview, viewmodel
 from .config import merge_config
 from .errors import EngineError
 from .quality import integration_branch_name
@@ -162,15 +162,21 @@ def _checks(attempts: list[dict] | None, manual_pass: bool) -> list[dict] | None
     return marked
 
 
+# The tone of a run's state, for the dot in the header: the same five
+# tones a task's state takes, decided from the status and never from the
+# words (which change with the language of the reader).
+_RUN_KIND = {"active": "busy", "integration_running": "busy",
+             "integration_failed": "problem", "apply_pending": "done", "finished": "done"}
+
 # The busy first, then those in trouble, then the free, then the done.
+# A card is ordered by the key of its state, never by its words: the
+# words change with the language of the reader, the key never.
 _SPECIALIST_ORDER = {"working": 0, "verifying": 1, "problem": 2, "waiting": 3,
                      "recovering": 4, "free": 5, "done": 6}
-_SPECIALIST_STATE_INDEX = {state["label"]: key for key, state in viewmodel.AGENT_STATE.items()}
 
 
 def _specialist_order(specialist: dict) -> tuple:
-    return (_SPECIALIST_ORDER.get(_SPECIALIST_STATE_INDEX.get(specialist["state"], "free"), 9),
-            specialist["name"])
+    return _SPECIALIST_ORDER.get(specialist.get("state_key", "free"), 9), specialist["name"]
 
 
 def project_view(team_row: dict, project_root: Path, level: str) -> dict:
@@ -211,10 +217,11 @@ def _result(task: dict, submission: dict | None, level: str) -> dict:
     return view
 
 
+@i18n.in_language
 def snapshot(project_root: Path, team: str, *, level: str = "simple",
              event_limit: int = 200, event_after: int | None = None,
              event_before: int | None = None, parts: tuple[str, ...] = (),
-             whole: bool = False) -> dict:
+             whole: bool = False, lang: str | None = None) -> dict:
     """Everything the dashboard needs, in one consistent read.
 
     ``level`` is ``simple`` or ``advanced``. The feed is a window of the
@@ -384,14 +391,15 @@ def snapshot(project_root: Path, team: str, *, level: str = "simple",
 
     run_view = None
     if run:
-        state = viewmodel.RUN_STATE.get(run["status"], viewmodel.RUN_STATE["active"])
-        run_view = {"state": state["label"], "hint": state["hint"],
+        words = viewmodel.run_state_words(run["status"])
+        run_view = {"state": words["label"], "hint": words["hint"],
                     "number": run["number"], "started_at": run["started_at"],
                     "finished_at": run.get("finished_at"), "paused": paused}
+        run_view["kind"] = "attention" if paused else _RUN_KIND.get(run["status"], "busy")
         if paused:
             # A pause is told in the header, where the state is read first.
-            run_view["state"] = "Пауза"
-            run_view["hint"] = "новые задачи не запускаются, пока вы не снимете паузу"
+            run_view["state"] = i18n.t("data.run.paused")
+            run_view["hint"] = i18n.t("data.run.paused_hint")
         if level == "advanced":
             run_view["tech"] = {"run_id": run["id"], "status": run["status"],
                                 "integration_base_commit": run.get("integration_base_commit"),
@@ -449,6 +457,8 @@ def snapshot(project_root: Path, team: str, *, level: str = "simple",
         "team": team,
         "created_at": team_row["created_at"],
         "now": now_iso,
+        # The language every word of this snapshot is in.
+        "lang": i18n.current(),
         # No readable start time: zero, which is at least not a lie.
         "elapsed_s": max(0, int((end - started).total_seconds())) if started else 0,
         "finished": bool(run and run.get("finished_at")),

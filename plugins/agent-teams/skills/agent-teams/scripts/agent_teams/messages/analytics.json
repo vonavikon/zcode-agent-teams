@@ -1,0 +1,392 @@
+{
+  "analytics.budget.state.none": {
+    "en": "No budget was agreed: the spend is counted, no limit is set.",
+    "ru": "Бюджет не согласован: расходы считаются, предел не установлен."
+  },
+  "analytics.budget.state.ok": {
+    "en": "The spend is within the budget.",
+    "ru": "Расходы в пределах бюджета."
+  },
+  "analytics.budget.state.warning": {
+    "en": "The budget is almost spent: there may not be enough for new stages.",
+    "ru": "Бюджет почти израсходован: новых задач может не хватить."
+  },
+  "analytics.budget.state.limit": {
+    "en": "The budget is spent. New stages do not start until the team lead raises the limit. Specialists already working are not stopped.",
+    "ru": "Бюджет израсходован. Новые задачи не запускаются, пока руководитель команды не увеличит предел. Уже работающие исполнители не останавливаются."
+  },
+  "analytics.quality.story.handed_none": {
+    "en": "No results have been handed over for a check yet.",
+    "ru": "Результаты ещё не передавались на проверку."
+  },
+  "analytics.quality.story.no_first_time": {
+    "en": "Not one result passed the check the first time.",
+    "ru": "Ни один результат не прошёл проверку с первого раза."
+  },
+  "analytics.quality.story.not_checked": {
+    "en": "The results were not checked.",
+    "ru": "Результаты не проверялись."
+  },
+  "analytics.quality.story.awaited": {
+    "en": "The results were handed over for a check; its answer has not come back yet.",
+    "ru": "Результаты переданы на проверку, её ответ ещё не пришёл."
+  },
+  "analytics.quality.story.one_first": {
+    "en": "1 result passed the check the first time.",
+    "ru": "1 результат прошёл проверку с первого раза."
+  },
+  "analytics.quality.story.one_failed": {
+    "en": "The checked result did not pass the check the first time.",
+    "ru": "Проверенный результат не прошёл проверку с первого раза."
+  },
+  "analytics.quality.story.all_first": {
+    "en": {
+      "other": "All {n} results passed the check the first time."
+    },
+    "ru": {
+      "one": "Все {n} результат прошёл проверку с первого раза.",
+      "few": "Все {n} результата прошли проверку с первого раза.",
+      "other": "Все {n} результатов прошли проверку с первого раза."
+    }
+  },
+  "analytics.quality.story.some_first": {
+    "en": "{first} of {total} results passed the check the first time.",
+    "ru": "{first} из {total} результатов прошли проверку с первого раза."
+  },
+  "analytics.quality.story.reworked": {
+    "en": {
+      "other": " {n} results had to be redone."
+    },
+    "ru": {
+      "one": " Ещё {n} результат пришлось переделать.",
+      "few": " Ещё {n} результата пришлось переделать.",
+      "other": " Ещё {n} результатов пришлось переделать."
+    }
+  },
+  "analytics.quality.story.by_decision": {
+    "en": {
+      "other": " {n} results were accepted by a decision of the team lead, without a check."
+    },
+    "ru": {
+      "one": " {n} результат принят решением руководителя команды, без проверки.",
+      "few": " {n} результата приняты решением руководителя команды, без проверки.",
+      "other": " {n} результатов приняты решением руководителя команды, без проверки."
+    }
+  },
+  "analytics.quality.story.empty": {
+    "en": {
+      "other": " {n} results were accepted without a single file in them."
+    },
+    "ru": {
+      "one": " {n} результат принят без единого файла.",
+      "few": " {n} результата приняты без единого файла.",
+      "other": " {n} результатов принято без единого файла."
+    }
+  },
+  "analytics.money.undefined": {
+    "en": "not defined",
+    "ru": "не определена"
+  },
+  "analytics.money.unset": {
+    "en": "not agreed",
+    "ru": "не согласован"
+  },
+  "analytics.budget.story.none_spent": {
+    "en": "Spent {money}.",
+    "ru": "Потрачено {money}."
+  },
+  "analytics.budget.story.none_empty": {
+    "en": "No spend yet.",
+    "ru": "Расходов пока нет."
+  },
+  "analytics.budget.story.unknown_price": {
+    "en": " The price of {n} usage records is unknown and is not in the sum.",
+    "ru": " Цена {n} записей об использовании неизвестна и в сумму не входит."
+  },
+  "analytics.budget.story.head": {
+    "en": "The project was given {budget}. Spent {spent}. {left} left.",
+    "ru": "На проект выделено {budget}. Потрачено {spent}. Осталось {left}."
+  },
+  "analytics.budget.story.partial": {
+    "en": " The limit is counted over the known spend: the price of some records is unknown.",
+    "ru": " Предел считается по известным расходам: цена части записей неизвестна."
+  },
+  "analytics.models.provider_unset": {
+    "en": "not given",
+    "ru": "не указан"
+  },
+  "analytics.models.model_unset": {
+    "en": "not given",
+    "ru": "не указана"
+  },
+  "analytics.problem.executor": {
+    "en": "The executor stopped responding",
+    "ru": "Исполнитель перестал отвечать"
+  },
+  "analytics.problem.check": {
+    "en": "The result did not pass the check",
+    "ru": "Результат не прошёл проверку"
+  },
+  "analytics.problem.contradiction": {
+    "en": "A contradiction was found",
+    "ru": "Обнаружены противоречия"
+  },
+  "analytics.problem.blocked": {
+    "en": "The stage is stopped",
+    "ru": "Задача остановлена"
+  },
+  "analytics.problem.budget": {
+    "en": "The budget is spent",
+    "ru": "Бюджет исчерпан"
+  },
+  "analytics.recovery.saved.quarantine": {
+    "en": "the workspace of the previous attempt is in the archive",
+    "ru": "рабочая область прежней попытки лежит в архиве"
+  },
+  "analytics.recovery.saved.check": {
+    "en": "the handed-over version of the result and the remarks are kept",
+    "ru": "сданная версия результата и замечания сохранены"
+  },
+  "analytics.recovery.saved.blocked": {
+    "en": "all the work that was done is kept",
+    "ru": "вся сделанная работа сохранена"
+  },
+  "analytics.recovery.saved.contradiction": {
+    "en": "the original results are kept",
+    "ru": "исходные результаты сохранены"
+  },
+  "analytics.recovery.saved.budget": {
+    "en": "all the finished results are kept",
+    "ru": "все сделанные результаты сохранены"
+  },
+  "analytics.recovery.did.released": {
+    "en": "returned the stage to the queue",
+    "ru": "вернула задачу в очередь"
+  },
+  "analytics.recovery.did.quarantine": {
+    "en": "put the executor's workspace in the archive",
+    "ru": "сохранила рабочую область исполнителя в архиве"
+  },
+  "analytics.recovery.did.remarks": {
+    "en": "passed the checker's remarks to the executor",
+    "ru": "передала замечания проверяющего исполнителю"
+  },
+  "analytics.recovery.did.blocked": {
+    "en": "stopped the stage and kept all the work that was done",
+    "ru": "остановила задачу и сохранила всю сделанную работу"
+  },
+  "analytics.recovery.did.contradiction": {
+    "en": "stopped the work before it began; the original results are kept",
+    "ru": "остановила работу до начала, исходные результаты сохранены"
+  },
+  "analytics.recovery.did.recorded": {
+    "en": "recorded the event",
+    "ru": "зафиксировала событие"
+  },
+  "analytics.recovery.did.stopped_starts": {
+    "en": "stopped the start of new stages",
+    "ru": "остановила запуск новых задач"
+  },
+  "analytics.recovery.did.left_running": {
+    "en": "does not touch the executors that are already working",
+    "ru": "не трогает исполнителей, которые уже работают"
+  },
+  "analytics.recovery.outcome.reworked": {
+    "en": "the executor reworked the result and handed it in again",
+    "ru": "исполнитель доработал результат и передал его снова"
+  },
+  "analytics.recovery.outcome.continued": {
+    "en": "the stage was taken on by {name}",
+    "ru": "задачу продолжил {name}"
+  },
+  "analytics.recovery.outcome.restarted": {
+    "en": "the stage was started again",
+    "ru": "задача запущена заново"
+  },
+  "analytics.recovery.outcome.accepted": {
+    "en": "the result is accepted",
+    "ru": "результат принят"
+  },
+  "analytics.recovery.outcome.needs_help": {
+    "en": "needs help: the stage is stopped",
+    "ru": "нужна помощь: задача остановлена"
+  },
+  "analytics.recovery.outcome.goes_on": {
+    "en": "the work goes on",
+    "ru": "работа продолжается"
+  },
+  "analytics.recovery.outcome.queued": {
+    "en": "the stage is waiting in the queue",
+    "ru": "задача ожидает в очереди"
+  },
+  "analytics.recovery.outcome.needs_budget": {
+    "en": "needs help: the work cannot go on without a new budget",
+    "ru": "нужна помощь: без нового бюджета работа не продолжится"
+  },
+  "analytics.recovery.action.needs_help": {
+    "en": "Allow one more attempt, or take the stage off the plan.",
+    "ru": "Разрешите ещё одну попытку либо снимите задачу."
+  },
+  "analytics.recovery.action.nothing": {
+    "en": "Nothing is needed: the system carries on by itself.",
+    "ru": "Ничего не требуется: система продолжает сама."
+  },
+  "analytics.recovery.action.budget": {
+    "en": "Raise the budget so the team can go on, or finish the work with what is ready.",
+    "ru": "Увеличьте бюджет, чтобы команда продолжила, или завершите работу с тем, что готово."
+  },
+  "analytics.recovery.budget.detail": {
+    "en": "New stages do not start.",
+    "ru": "Новые задачи не запускаются."
+  },
+  "analytics.recovery.budget.affected": {
+    "en": "the start of new stages",
+    "ru": "запуск новых задач"
+  },
+  "analytics.recovery.story.none": {
+    "en": "There were no problems: no executor lost touch, no check sent a result back.",
+    "ru": "Проблем не было: ни один исполнитель не терял связь, ни одна проверка не вернула результат."
+  },
+  "analytics.recovery.story.open": {
+    "en": "Problems so far: {total}. Right now your help is needed with {what}.",
+    "ru": "Было проблем: {total}. Сейчас нужна ваша помощь по {what}."
+  },
+  "analytics.recovery.story.resolved": {
+    "en": "Problems so far: {total}. None of them waits for your decision.",
+    "ru": "Было проблем: {total}. Ни одна не ждёт вашего решения."
+  },
+  "analytics.recovery.story.count": {
+    "en": "Problems so far: {total}.",
+    "ru": "Было проблем: {total}."
+  },
+  "analytics.recovery.story.waiting": {
+    "en": {
+      "one": "{n} stage",
+      "other": "{n} stages"
+    },
+    "ru": {
+      "one": "{n} задаче",
+      "few": "{n} задачам",
+      "other": "{n} задачам"
+    }
+  },
+  "analytics.recovery.story.and_budget": {
+    "en": " the budget",
+    "ru": "бюджету"
+  },
+  "analytics.recovery.story.and": {
+    "en": " and ",
+    "ru": " и "
+  },
+  "analytics.integration.story.empty": {
+    "en": "There are no stages in the plan yet.",
+    "ru": "В плане пока нет задач."
+  },
+  "analytics.integration.story.applied": {
+    "en": "The final version is ready: the changes are in the project.",
+    "ru": "Финальная версия готова: изменения внесены в проект."
+  },
+  "analytics.integration.story.ready": {
+    "en": "The separate results are merged into one and checked. What is left is to confirm applying the changes to the project.",
+    "ru": "Отдельные результаты объединены в один и проверены. Осталось подтвердить применение изменений к проекту."
+  },
+  "analytics.integration.story.conflict": {
+    "en": "The results could not be merged. The original versions are kept. The contradiction has to be resolved and the merge started again.",
+    "ru": "Не удалось объединить результаты. Исходные версии сохранены. Противоречие нужно разрешить и запустить объединение заново."
+  },
+  "analytics.integration.story.collecting_all": {
+    "en": "All the results are accepted. The merge can be started.",
+    "ru": "Все результаты приняты. Можно запускать объединение."
+  },
+  "analytics.integration.story.collecting": {
+    "en": "Accepted {accepted} of {total} results. The merge starts when all of them are accepted.",
+    "ru": "Принято {accepted} из {total} результатов. Объединение начнётся, когда будут приняты все."
+  },
+  "analytics.integration.step.accepted": {
+    "en": "The results are accepted",
+    "ru": "Результаты приняты"
+  },
+  "analytics.integration.step.integrated": {
+    "en": "The results are merged",
+    "ru": "Результаты объединены"
+  },
+  "analytics.integration.step.applied": {
+    "en": "The changes are applied to the project",
+    "ru": "Изменения применены к проекту"
+  },
+  "analytics.integration.step.yes": {
+    "en": "yes",
+    "ru": "да"
+  },
+  "analytics.integration.step.not_yet": {
+    "en": "not yet",
+    "ru": "ещё нет"
+  },
+  "analytics.benchmark.note.none": {
+    "en": "No team of this set is recorded yet.",
+    "ru": "Ни одна команда этого набора пока не записана."
+  },
+  "analytics.benchmark.note.too_few": {
+    "en": "There are no comparable measurements yet: at least two teams with one set of stages have to finish. Estimates are not shown in place of measurements.",
+    "ru": "Сопоставимых измерений пока нет: нужно, чтобы завершились не меньше двух команд с одним набором задач. Оценки вместо измерений не показываются."
+  },
+  "analytics.benchmark.note.reference": {
+    "en": "This is the smallest finished team of the set: the others are compared with it.",
+    "ru": "Это самая маленькая завершённая команда набора: с ней сравнивают остальные."
+  },
+  "analytics.benchmark.speed.same": {
+    "en": "in the same time",
+    "ru": "за то же время"
+  },
+  "analytics.benchmark.speed.faster": {
+    "en": "{share}% faster",
+    "ru": "на {share}% быстрее"
+  },
+  "analytics.benchmark.speed.slower": {
+    "en": "{share}% slower",
+    "ru": "на {share}% медленнее"
+  },
+  "analytics.benchmark.money.same": {
+    "en": "the spend did not change",
+    "ru": "затраты не изменились"
+  },
+  "analytics.benchmark.money.up": {
+    "en": "the spend grew by {share}%",
+    "ru": "затраты увеличились на {share}%"
+  },
+  "analytics.benchmark.money.down": {
+    "en": "the spend fell by {share}%",
+    "ru": "затраты снизились на {share}%"
+  },
+  "analytics.benchmark.money.unknown": {
+    "en": "the spend cannot be compared: the price of some records is unknown",
+    "ru": "затраты не сравнить: цена части записей неизвестна"
+  },
+  "analytics.benchmark.statement": {
+    "en": "A team of {mine} specialists did the set of stages {speed} than a team of {executors}",
+    "ru": "Команда из {mine} специалистов выполнила набор задач {speed}, чем команда из {executors}"
+  },
+  "analytics.benchmark.quality": {
+    "en": ". Passed the first time: {mine_first} of {mine_judged} results against {one_first} of {one_judged}",
+    "ru": ". С первого раза прошло {mine_first} из {mine_judged} результатов против {one_first} из {one_judged}"
+  },
+  "analytics.benchmark.executors": {
+    "en": {
+      "one": "{n} executor",
+      "other": "{n} executors"
+    },
+    "ru": {
+      "one": "{n} исполнителя",
+      "few": "{n} исполнителей",
+      "other": "{n} исполнителей"
+    }
+  },
+  "analytics.integration.step.count": {
+    "en": "{accepted} of {total}",
+    "ru": "{accepted} из {total}"
+  },
+  "analytics.benchmark.money_join": {
+    "en": ", and ",
+    "ru": ", при этом "
+  }
+}

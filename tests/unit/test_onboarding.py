@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from agent_teams import engine, onboarding, validation, viewmodel
+from agent_teams import engine, i18n, onboarding, validation, viewmodel
 from agent_teams.errors import UsageError
 from agent_teams.onboarding import BriefError, review
 
@@ -1080,11 +1080,10 @@ class TestTheModule:
     def test_the_docstring_tells_what_is_critical_and_how_to_use_it(self):
         doc = " ".join(onboarding.__doc__.split())       # as one reads it, line wraps gone
         for words in ("review(brief)", "team.py init", "BriefError", "up to 120 signs",
-                      "up to 1000 signs", "up to 500 signs", "at least one", "AI-команда",
-                      "Ожидаемый результат: "):
+                      "up to 1000 signs", "up to 500 signs", "at least one"):
             assert words in doc, words
-        for key, (name, _lens) in SPECIALISTS.items():
-            assert f"``{key}`` ({name})" in doc or f"``{key}`` (AI-специалист)" in doc, key
+        for key in SPECIALISTS:
+            assert f"``{key}``" in doc, key
 
     def test_it_uses_the_standard_library_and_the_package_only(self):
         tree = ast.parse(Path(onboarding.__file__).read_text(encoding="utf-8"))
@@ -1109,4 +1108,58 @@ class TestTheModule:
 
     def test_the_one_entry_point(self):
         assert onboarding.__all__ == ["BriefError", "SPECIALISTS", "review"]
-        assert list(inspect.signature(review).parameters) == ["brief"]
+        assert list(inspect.signature(review).parameters) == ["brief", "lang"]   # lang: the words
+
+
+# ------------------------------------------------------------- in English
+
+
+@pytest.mark.english
+class TestInEnglish:
+    """The review in the primary language of the product. The roles of
+    the plan keep the names the viewmodel gives (it is converted too,
+    so they are English; a test here allows exactly those words)."""
+
+    def brief(self, **changes):
+        data = json.loads(json.dumps(MINIMAL))
+        data.update(changes)
+        return data
+
+    def test_the_four_questions(self):
+        # Without a request and without stages: the two questions of the whole.
+        answer = review({"budget_usd": 5})
+        assert answer["questions"] == [
+            "What are you asking the team to do?",
+            "What stages does the work consist of? Name at least one stage."]
+
+    def test_the_questions_of_a_stage(self):
+        answer = review(self.brief(stages=[{"writes": []}]))
+        files, done = answer["questions"]            # the request is there: two questions
+        assert files == ("What files should appear at the stage number 1? Name at "
+                         "least one file this stage will create or change.")
+        assert done == ("How will you know that the stage number 1 is ready and "
+                        "the work can move on?")
+
+    def test_two_problems_in_words(self):
+        answer = review(self.brief(stages=[{"title": "Assess risks", "writes": ["/etc/passwd"]},
+                                           {"title": "Assess risks"}]))
+        texts = " ".join(problem["what"] for problem in answer["problems"])
+        assert "written as a path from the root of the disk" in texts
+        assert "is used twice" in texts
+        assert not re.search("[\u0400-\u04ff]", texts)
+
+    def test_the_plan_and_its_summary(self):
+        answer = review(self.brief())
+        assert answer["plan"]["title"] == "Подготовь отчёт"   # the owner's word
+        assert answer["plan"]["summary"] == ("The work takes 1 specialist and 1 stage, "
+                                             "no budget agreed, no constraints.")
+        with_money = review(self.brief(budget_usd=10))["plan"]["summary"]
+        assert with_money == ("The work takes 1 specialist and 1 stage, "
+                              "a budget of 10 dollars, no constraints.")
+
+    @pytest.mark.parametrize("n, english", [(1, "1 specialist"), (2, "2 specialists"),
+                                            (5, "5 specialists")])
+    def test_counts_take_english_plurals(self, n, english):
+        assert i18n.t("onboarding.count.specialist", n=n) == english
+        assert i18n.t("onboarding.count.stage", n=1) == "1 stage"
+        assert i18n.t("onboarding.count.dollar", n=5) == "5 dollars"

@@ -109,28 +109,32 @@ Technical constraints future work must keep:
   or a log; the server keeps it in memory.
 - Windows, macOS and Linux; CI on all three.
 - Every text takes its endings from its number.
+- A list longer than twenty rows shows its first twenty and a button
+  with the number of the rest (the owner's decision of 2026-12-02):
+  the plan, the specialists, what needs attention, what happens now
+  and the timeline.
 
-Terminology (the owner's glossary for the plain level; the board's
-words are Russian today):
+Terminology (the owner's glossary for the plain level; the board
+speaks English and Russian, the whole glossary is in `docs/i18n.md`):
 
-| Engine term | Reader's word |
-|---|---|
-| Agent | AI-специалист |
-| Task | Задача (on the board: a stage, «этап») |
-| DAG | План работы, связи между задачами |
-| Run | Запуск команды |
-| Workspace | Рабочая область |
-| Commit SHA | Версия результата |
-| Submission | Переданный результат |
-| Verification | Проверка качества |
-| Quality Gate | Контроль качества |
-| Integration | Объединение результатов |
-| Apply | Применение изменений |
-| Heartbeat | Последняя активность |
-| Recovery | Восстановление работы |
-| Quarantine | Сохранённая рабочая область после сбоя |
-| Tokens | Объём использования AI |
-| Cost | Затраты |
+| Engine term | Reader's word, English | Reader's word, Russian |
+|---|---|---|
+| Agent | AI specialist, the specialist | AI-специалист, специалист |
+| Task | stage | задача, этап |
+| DAG | plan, work plan | план, план работы |
+| Run | team run | запуск команды |
+| Workspace | workspace | рабочая область |
+| Commit SHA | version of the result | версия результата |
+| Submission | the result handed over | переданный результат |
+| Verification | check, quality check | проверка, проверка качества |
+| Quality Gate | quality control | контроль качества |
+| Integration | merging the results, assembling the result | объединение результатов, сборка результата |
+| Apply | applying the changes | применение изменений |
+| Heartbeat | last activity | последняя активность |
+| Recovery | recovery | восстановление работы |
+| Quarantine | the saved workspace of a failed attempt | сохранённая рабочая область после сбоя |
+| Tokens | AI usage | объём использования AI |
+| Cost | spend | затраты |
 
 No technical term in the main cards, notices, buttons and headings of
 the plain level; switching the level changes no team state and is
@@ -138,11 +142,6 @@ remembered between visits.
 
 Explicitly undecided or pending (record, do not invent):
 
-- **Language.** The owner decided on 2026-11-26 that the primary
-  language of the product is English. The board and the report are in
-  Russian today. Moving their texts into English is pending work with
-  no date; it was kept out of the first polish pass by the owner's
-  choice ("the look, not the texts").
 - **Currency.** Spend is shown in US dollars, the currency of the price
   table. A currency of the reader's choice is undecided.
 - **The session with five people** has not been run. Until it is, the
@@ -164,7 +163,11 @@ Explicitly undecided or pending (record, do not invent):
   the board or the report (the owner's standing rule), no clichés.
 - The current look of the board is kept: the owner asked for a polish
   of every part, not for a redesign.
-- Primary language: English (owner, 2026-11-26).
+- Primary language: English (owner, 2026-11-26). Since 2026-12-02 every
+  word of the board, of the report and of the engine's answers comes
+  from one dictionary: the board opens in English, a field in the
+  header switches it to Russian, and the choice is remembered
+  (`docs/i18n.md`).
 
 ## Evidence on Hand
 

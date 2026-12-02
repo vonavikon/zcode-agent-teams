@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from agent_teams.planview import SPAN_TEXT, plan_layout, timeline
+from agent_teams.planview import plan_layout, span_text, timeline
 
 
 def plan(*specs: tuple[str, list[str]]) -> list[dict]:
@@ -109,7 +109,7 @@ class TestTheTimeline:
         assert [(s["kind"], s["from"][11:16], s["to"][11:16]) for s in report["spans"]] == [
             ("work", "09:05", "09:15"), ("check", "09:15", "09:18"),
             ("fix", "09:18", "09:27"), ("check", "09:27", "09:35"), ("done", "09:35", "09:40")]
-        assert all(s["text"] == SPAN_TEXT[s["kind"]] for s in report["spans"])
+        assert all(s["text"] == span_text(s["kind"]) for s in report["spans"])
         assert [(m["title"], m["kind"]) for m in report["marks"]] == [
             ("Приступил к задаче", "busy"), ("Передал результат на проверку", "busy"),
             ("Проверка не пройдена", "problem"), ("Передал результат на проверку", "busy"),

@@ -5,13 +5,16 @@ the way the dashboard reads it. What is pinned here: the simple level
 carries no raw identifier and no credential, the reader is told what
 actually happened (a manual acceptance, a silent executor, the remark
 of a checker), the read can never write, and it stays whole while the
-engine is writing.
+engine is writing. In English, the same road goes further: the snapshot
+is given to the page, and not one Russian letter reaches the reader.
 """
 from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import shutil
 import sqlite3
 import subprocess
 import threading
@@ -25,6 +28,8 @@ from agent_teams.dashboard_data import (DashboardDataError, _readonly, snapshot,
                                         team_dir)
 
 AGENTS = {"w1", "w2", "verifier", "lead", "recovery"}
+HARNESS = Path(__file__).parents[1] / "unit" / "page_harness.js"
+DASHBOARD = Path(engine.__file__).parent / "dashboard"
 TITLES = {"a": "Собрать отчёт", "b": "Проверить отчёт", "c": "Оценить риски"}
 # The engine's own format: UTC with a zone.
 OLD_HEARTBEAT = "strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-2 hours')"
@@ -787,3 +792,75 @@ class TestWhileTheEngineWrites:
 
 def test_teams_dir_name_matches_the_engine():
     assert dashboard_data.TEAMS_DIR == engine.team_dir_for(Path("/x"), "t").parent.name
+
+
+# ------------------------------------------------------ the page, in English
+
+
+def _build_english_team(tmp_path: Path) -> Path:
+    """A team whose owner wrote every word in English: an English snapshot
+    of it then holds the words of the product alone."""
+    init_git(tmp_path)
+    path = tmp_path / "spec.json"
+    path.write_text(json.dumps({"tasks": [
+        {"id": "a", "title": "Collect the report", "assignee": "w1", "lens": "docs",
+         "files_write": ["out/a.md"], "acceptance": ["ready"], "deps": []},
+        {"id": "b", "title": "Check the report", "assignee": "w2", "lens": "behavior",
+         "files_write": ["out/b.md"], "acceptance": ["checked"], "deps": ["a"]}]},
+        ensure_ascii=False), encoding="utf-8")
+    lead = engine.op_init(tmp_path, "t", path)["lead_token"]
+    claim = engine.op_claim(tmp_path, "t", "a", "w1")
+    workspace = Path(claim["workspace"])
+    (workspace / "out" / "a.md").write_text("report\n", encoding="utf-8")
+    git(workspace, "add", "-A")
+    git(workspace, "commit", "-qm", "work")
+    engine.op_submit(tmp_path, "t", "a", "w1", claim["execution_token"])
+    # A PASS without the checker's report is the lead's own decision.
+    engine.op_verify(tmp_path, "t", "a", "pass", "", lead, by="verifier",
+                     override_reason="demo")
+    engine.op_claim(tmp_path, "t", "b", "w2")
+    return tmp_path
+
+
+def shown(snap: dict, scenario: str, mode: str = "simple") -> dict:
+    """What the page writes for one snapshot, read by a reader who chose
+    English and the given display level before."""
+    env = {**os.environ, "AT_LANG": "en", "AT_MODE": mode}
+    proc = subprocess.run(["node", str(HARNESS), str(DASHBOARD), scenario],
+                          input=json.dumps([snap]), capture_output=True, text=True,
+                          encoding="utf-8", timeout=60, env=env)
+    assert proc.returncode in (0, 2), proc.stderr
+    out = json.loads(proc.stdout)
+    assert "crashed" not in out, out.get("crashed")
+    return out
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_the_page_shows_an_english_team_without_one_russian_letter(tmp_path):
+    """The whole road in the primary language: the engine's journal, the
+    snapshot, the page. At both levels, with the technical details open,
+    and in the detail sheets of a specialist and of a stage."""
+    root = _build_english_team(tmp_path)
+    for level in ("simple", "advanced"):
+        snap = snapshot(root, "t", level=level, lang="en")
+        assert snap["lang"] == "en"
+        assert not re.search("[\u0400-\u04ff]", " ".join(strings(snap))), level
+        out = shown(snap, "render", mode=level)
+        assert out["console"] == [], out["console"]
+        assert out["theme"]["lang"] == "en" and out["select"] == "en"
+        assert all("lang=en" in url for url in out["fetches"])
+        written = "\n".join(part["html"] + part["text"] for part in out["dom"].values())
+        russian = sorted(set(re.findall(r"[\u0400-\u04ff]+", written)))
+        assert not russian, (level, russian[:8])
+        assert "Collect the report" in written, level
+        if level == "advanced":
+            # The technical details were drawn and shown (the page writes
+            # them hidden and opens them for the technical reader).
+            assert 'class="tech hidden"' in written, "no technical block was drawn"
+            assert any(shown is False for [_name, shown] in out["tech"]), out["tech"]
+    sheets = shown(snapshot(root, "t", level="advanced", lang="en"), "sheet", mode="advanced")
+    for part in ("specialist", "task"):
+        assert sheets[part]["open"] is True, part
+        assert not re.search("[\u0400-\u04ff]", sheets[part]["body"]), part
+    assert sheets["task"]["title"] == "Collect the report"
+    assert 'class="tech hidden"' in sheets["task"]["body"]

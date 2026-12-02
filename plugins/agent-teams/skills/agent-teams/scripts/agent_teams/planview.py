@@ -8,6 +8,8 @@ not know is not drawn.
 """
 from __future__ import annotations
 
+from . import i18n
+
 # What the reader is shown for the time between one event of a task and
 # the next (v2.1 spec 7: work, handover, checks, fixes, waiting,
 # recovery after a failure, completion).
@@ -23,11 +25,14 @@ _AFTER = {
 # Marks drawn for one task; the older ones are counted, not sent (v2.1
 # spec 21: the whole journal is never loaded at once).
 MARK_LIMIT = 10
-SPAN_TEXT = {
-    "work": "работа", "check": "проверка качества", "fix": "доработка после замечаний",
-    "wait": "ожидание в очереди", "recovery": "восстановление после сбоя",
-    "done": "завершено", "stopped": "остановлено",
-}
+# What a span of the timeline was doing; the title of each kind is the
+# message of its key.
+_SPANS = ("work", "check", "fix", "wait", "recovery", "done", "stopped")
+
+
+def span_text(kind: str) -> str:
+    """What one span of the timeline was doing, in words."""
+    return i18n.t(f"planview.span.{kind}")
 
 
 def plan_layout(tasks: list[dict]) -> dict:
@@ -136,9 +141,10 @@ def timeline(tasks: list[dict], events_by_task: dict[str, list[dict]],
                 spans[-1]["to"] = till
                 continue
             spans.append({"from": item["ts"], "to": till, "kind": state,
-                          "text": SPAN_TEXT[state]})
+                          "text": span_text(state)})
         rows.append({"id": task["id"], "title": task["title"], "state": task["state"],
                      "kind": task["kind"], "spans": spans,
                      "marks": marks if mark_limit is None else marks[-mark_limit:],
                      "marks_more": 0 if mark_limit is None else max(0, len(marks) - mark_limit)})
-    return {"start": start, "end": end, "rows": rows, "span_text": dict(SPAN_TEXT)}
+    return {"start": start, "end": end, "rows": rows,
+            "span_text": {kind: span_text(kind) for kind in _SPANS}}

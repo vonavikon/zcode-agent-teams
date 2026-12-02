@@ -14,11 +14,12 @@ from pathlib import Path
 
 import pytest
 
-from agent_teams import engine, events, statemachine, viewmodel
+from agent_teams import engine, events, i18n, statemachine, viewmodel
 from agent_teams.viewmodel import (_times, agent_view, attention_items, cost_view,
                                    event_view, progress, task_view)
 
 NOW = datetime(2026, 11, 25, 12, 0, tzinfo=timezone.utc)
+THREE_HOURS_AGO = NOW - timedelta(hours=3)
 PAGE = Path(engine.__file__).parent / "dashboard" / "app.js"
 RAW_IDS = {"researcher", "analyst", "verifier", "lead", "recovery", "worker-1"}
 
@@ -66,10 +67,14 @@ class TestVocabularyCoversTheEngine:
         assert written == set(viewmodel.TASK_STATE)
 
     def test_every_state_carries_text_and_an_icon(self):
-        for table in (viewmodel.TASK_STATE, viewmodel.AGENT_STATE, viewmodel.RUN_STATE):
-            for name, state in table.items():
-                assert state["label"], name
-                assert state["hint"], name
+        # The words come from the dictionary: every key of every table
+        # has its label and its hint, in both languages.
+        for table, family in ((viewmodel.TASK_STATE, "task_state"),
+                              (viewmodel.AGENT_STATE, "agent_state"),
+                              (viewmodel.RUN_STATE, "run_state")):
+            for name in table:
+                assert i18n.t(f"viewmodel.{family}.{name}.label"), name
+                assert i18n.t(f"viewmodel.{family}.{name}.hint"), name
         for name, state in viewmodel.TASK_STATE.items():
             assert state["icon"] and state["kind"], name
 
@@ -460,9 +465,12 @@ class TestSpecialistCards:
         assert view["checks"] is None
 
     def test_every_role_has_its_responsibility(self):
-        names = set(viewmodel._ROLE_BY_LENS.values()) | {viewmodel.VERIFIER_ROLE, "AI-специалист"}
+        names = set(viewmodel._ROLE_BY_LENS.values()) | {viewmodel.VERIFIER_KEY, "specialist"}
         assert all(viewmodel.role_does(name) for name in names)
-        assert viewmodel.role_does("a role nobody heard of") == viewmodel.role_does("AI-специалист")
+        assert viewmodel.role_does("a-role-nobody-heard-of") == viewmodel.role_does("specialist")
+        assert viewmodel.role_name({"lens": "docs"}) == "AI-редактор документации"
+        assert viewmodel.role_key({"lens": "docs"}) == "docs"
+        assert viewmodel.role_name({}) == "AI-специалист"
 
     def test_the_checker_is_counted_by_its_checks(self):
         tasks = [task(status="awaiting_verification", title="Отчёт")]
@@ -601,3 +609,88 @@ class TestTheLiftedBlockIsBookkeeping:
         advanced = viewmodel.event_view(stopped, level="advanced", titles=TITLES, roles=ROLES)
         assert "bookkeeping" not in advanced
 
+
+
+# ------------------------------------------------------------- in English
+
+
+@pytest.mark.english
+class TestInEnglish:
+    """The same views in English: the primary language of the product. The
+    Russian classes above are the reference wording; this one holds the
+    English words and the promise that nothing else leaks in."""
+
+    def test_the_words_of_every_state(self):
+        assert i18n.t("viewmodel.task_state.in_progress.label") == "In progress"
+        assert i18n.t("viewmodel.task_state.blocked.label") == "Needs your attention"
+        assert i18n.t("viewmodel.task_state.silent.label") == "Not responding"
+        assert i18n.t("viewmodel.agent_state.verifying.label") == "Checking"
+        assert i18n.t("viewmodel.agent_state.done.label") == "Done"
+        assert i18n.t("viewmodel.run_state.apply_pending.label") == "Ready to apply"
+
+    def test_the_words_of_the_feed_and_the_roles(self):
+        assert i18n.t("viewmodel.event.task_claimed") == "Started the stage"
+        assert i18n.t("viewmodel.event.verification_failed") == \
+            "The check was not passed; the result went back for rework"
+        assert i18n.t("viewmodel.event.team_completed") == "The team's work is finished"
+        assert i18n.t("viewmodel.role.docs") == "AI documentation editor"
+        assert i18n.t("viewmodel.role.verifier") == "AI checker"
+        assert i18n.t("viewmodel.actor.lead") == "the team lead"
+
+    def test_a_task_carries_no_cyrillic_letter(self):
+        # The owner's own words (a title, a remark) are data and stay as
+        # they were given; here they are English words.
+        blocked = task(title="Collect the report", status="blocked",
+                       verification_failures=2, restarts=None,
+                       blocked_reason="verification limit reached",
+                       deps=["t2"], assignee="researcher", owner="researcher")
+        view = viewmodel.task_view(blocked, level="advanced", titles={"t2": "t2"},
+                                   attempts=[{"verdict": "fail", "attempt": 1,
+                                              "feedback": "no numbers"}])
+        assert not re.search("[\u0400-\u04ff]", " ".join(strings(view)))
+
+    def test_an_agent_and_the_attention_card_carry_no_cyrillic_letter(self):
+        stuck = task(title="Collect the report", status="in_progress",
+                     claimed_at=THREE_HOURS_AGO.isoformat(),
+                     assignee="researcher", owner="researcher", lens="docs")
+        view = viewmodel.agent_view({"id": "researcher", "role": "executor"}, [stuck])
+        attention = viewmodel.attention_items([stuck], None, budget={"state": "limit",
+                                                                    "spent_text": "$1.00"})
+        assert not re.search("[\u0400-\u04ff]", " ".join(strings(view)))
+        assert not re.search("[\u0400-\u04ff]", " ".join(strings(attention)))
+        by_kind = {item["kind"]: item for item in attention}
+        assert by_kind["silent"]["action"] == ("You can wait, or pass the stage "
+                                               "to another executor.")
+        assert by_kind["budget"]["title"] == "The budget is spent"
+
+    def test_the_actions_and_their_confirmations(self):
+        stuck = task(status="blocked", title="Assess risks", verification_failures=1,
+                     blocked_reason="verification limit reached")
+        in_work = task(status="in_progress", title="Write the plan")
+        actions = viewmodel.actions_view([stuck, in_work], budget_state="limit")
+        labels = {a["key"]: a["label"] for a in actions}
+        assert labels["retry"] == "Allow one more attempt: Assess risks"
+        assert labels["cancel"] == "Cancel the stage: Write the plan"
+        assert labels["budget"] == "Raise the budget"
+        assert not any(re.search("[\u0400-\u04ff]", " ".join(strings(a))) for a in actions)
+
+    def test_the_events_carry_no_cyrillic_letter(self):
+        english_titles = {"t1": "Collect the report", "t2": "Check the report"}
+        english_roles = {("researcher", None): "AI documentation editor",
+                         ("checker", None): "AI checker"}
+        shown = viewmodel.event_view(event("task_submitted", actor="researcher"),
+                                     titles=english_titles, roles=english_roles)
+        assert not re.search("[\u0400-\u04ff]", " ".join(strings(shown)))
+        failed = viewmodel.event_view(event("verification_failed", actor="checker",
+                                            feedback="no numbers"),
+                                      titles=english_titles, roles=english_roles)
+        assert failed["detail"] == "The checker's remarks: no numbers"
+
+    @pytest.mark.parametrize("n, english", [(1, "1 time"), (2, "2 times"), (5, "5 times")])
+    def test_counts_take_english_plurals(self, n, english):
+        assert i18n.t("viewmodel.times", n=n) == english
+        blocked = task(status="blocked", verification_failures=n,
+                       blocked_reason="verification limit reached")
+        title = viewmodel._blocked_explanation("verification limit reached",
+                                               failures=n)[0]
+        assert title == f"The result failed the check {english}"

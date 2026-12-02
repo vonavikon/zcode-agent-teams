@@ -1,11 +1,19 @@
 /* Dashboard logic (v2.1 spec, sections 4, 5, 8 and 16). Reads a read-only
    API, keeps what the reader is doing while data refreshes, and never
-   touches team state. */
+   touches team state.
+
+   The page holds no word of the product of its own. Its words come from
+   the dictionary the server also reads (messages/page.json, served as
+   /static/i18n.js); the words of the data come from the server, in the
+   language every request names. A state is told by its key, never read
+   from its words. */
 (function () {
   "use strict";
   var params = new URLSearchParams(location.search);
   var TEAM = params.get("team") || "";
-  var API = "?team=" + encodeURIComponent(TEAM);
+  /* Every request names the language of the words in its answer. */
+  var WORDS = window.AT_I18N || {langs: [], default: "en", messages: {}};
+  var MESSAGES = WORDS.messages || {};
   var POLL_MS = 3000;       // how often the page asks whether anything changed
   var RESYNC_MS = 30000;    // and how often it takes a fresh snapshot anyway
   var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -20,7 +28,38 @@
   }
   var store = { mode: readPref("at.mode", "simple"),
                 theme: readPref("at.theme", prefersDark ? "dark" : "light"),
+                lang: readPref("at.lang", WORDS.default),
                 control: false };      // whether the owner can act (never persisted)
+  if (WORDS.langs.indexOf(store.lang) < 0) store.lang = WORDS.default;
+  function api() { return "?team=" + encodeURIComponent(TEAM) + "&lang=" + encodeURIComponent(store.lang); }
+  var API = api();
+
+  /* The plural form a number takes in the language of the page. */
+  function form(n) {
+    if (store.lang !== "ru") return n === 1 ? "one" : "other";
+    if (typeof n !== "number" || !isFinite(n)) return "other";
+    var abs = Math.abs(Math.floor(n)), last = abs % 10, tenth = abs % 100;
+    if (last === 1 && tenth !== 11) return "one";
+    if (last >= 2 && last <= 4 && (tenth < 12 || tenth > 14)) return "few";
+    return "other";
+  }
+  /* A message of the dictionary, its {fields} filled. A message of plural
+     forms takes its number as n. (Named tr: a callback of this page often
+     holds a task in a variable called t.) A key nobody wrote is shown as it is
+     (and said in the console): the tests refuse one, so it never reaches
+     a reader; and the page never stops for a word. */
+  function tr(key, fields) {
+    var message = MESSAGES[key], text = message && message[store.lang];
+    if (!text) {
+      if (window.console) console.error("dashboard: no message " + key + " in " + store.lang);
+      return key;
+    }
+    if (typeof text === "object") text = text[form(fields && fields.n)] || text.other;
+    return text.replace(/\{([a-z0-9_]+)\}/g, function (_match, name) {
+      return fields && fields[name] != null ? String(fields[name]) : "{" + name + "}";
+    });
+  }
+  function locale() { return store.lang === "ru" ? "ru-RU" : "en-US"; }
 
   var ICONS = {
     circle: '<circle cx="12" cy="12" r="8"/>',
@@ -48,59 +87,128 @@
     return true;
   }
   function list(value) { return Array.isArray(value) ? value : []; }
-  function plural(n, one, few, many) {
-    var last = n % 10, tenth = n % 100;
-    if (last === 1 && tenth !== 11) return one;
-    if (last >= 2 && last <= 4 && (tenth < 12 || tenth > 14)) return few;
-    return many;
+  /* ---- long lists: a list longer than FOLD_AT rows shows its first
+     FOLD_AT rows and a button with the number of the rest. The reader
+     opens the rest with one click; it stays open while the page lives,
+     through refreshes and switches of level and language. ---- */
+  var FOLD_AT = 20;
+  var unfolded = {};
+  function fold(id, items, draw) {
+    var whole = unfolded[id] || items.length <= FOLD_AT;
+    return (whole ? items : items.slice(0, FOLD_AT)).map(draw).join("") +
+      (whole ? "" : '<button type="button" class="more" data-more="' + id + '">' +
+        esc(tr("page.fold.more", {n: items.length - FOLD_AT})) + "</button>");
   }
+  document.addEventListener("click", function (event) {
+    var node = event.target, more = node && node.closest ? node.closest("[data-more]") : null;
+    if (!more) return;
+    unfolded[more.getAttribute("data-more")] = true;
+    if (lastSnap) render(lastSnap, null);   // the same snapshot, the list open; nothing else moves
+  });
   function fmtDur(s) {
     s = Math.max(0, s | 0);
-    if (s < 60) return s + " с";
-    if (s < 3600) return Math.floor(s / 60) + " мин";
+    var unit = function (name) { return tr("page.duration." + name); };
+    if (s < 60) return s + " " + unit("second");
+    if (s < 3600) return Math.floor(s / 60) + " " + unit("minute");
     var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
-    return h + " ч " + (m ? m + " мин" : "");
+    return h + " " + unit("hour") + (m ? " " + m + " " + unit("minute") : "");
   }
+  var CLOCK = {hour: "2-digit", minute: "2-digit", hourCycle: "h23"};
   function fmtClock(iso) {
     if (!iso) return "";
     var d = new Date(iso);
-    return isNaN(d.getTime()) ? "" : d.toLocaleTimeString("ru-RU", {hour: "2-digit", minute: "2-digit"});
+    return isNaN(d.getTime()) ? "" : d.toLocaleTimeString(locale(), CLOCK);
   }
   function fmtStart(iso) {
     if (!iso) return "";
     var d = new Date(iso);
     if (isNaN(d.getTime())) return "";
-    return d.toLocaleDateString("ru-RU", {day: "numeric", month: "short"}) + ", " + fmtClock(iso);
+    return d.toLocaleDateString(locale(), {day: "numeric", month: "short"}) + ", " + fmtClock(iso);
   }
-  /* The avatar letter stands for the role ("AI-аналитик" -> "А"), never for
+  /* The avatar letter stands for the role ("AI analyst" -> "A"), never for
      an internal identifier. */
   function roleLetter(role) {
-    var word = String(role || "").replace(/^AI-/, "").trim();
+    var word = String(role || "").replace(/^AI[-\s]+/, "").trim();
     return word ? word[0].toUpperCase() : "?";
   }
   function fileChip(name, bad) {
     return '<span class="file' + (bad ? " bad" : "") + '">' +
-      (bad ? icon("alert") + "вне разрешённой зоны: " : "") + esc(name) + '</span>';
+      (bad ? icon("alert") + tr("page.file.outside") : "") + esc(name) + '</span>';
   }
   function join(parts) { return parts.filter(Boolean).join(" · "); }
-  function shorten(text, limit) {
+  /* How much of a name fits the column of names of the timeline. The
+     column is measured in pixels; a letter, in parts of the font size,
+     is first estimated by its kind (a Cyrillic letter, a capital, a wide
+     letter and a thin one are not of one width; the numbers are the
+     widths measured in the system font). In a browser the name is then
+     measured in its real font (measureTitles) and cut further where the
+     font is wider than the estimate. What does not fit ends with an
+     ellipsis; where only a letter or two of the next word would stay,
+     the name ends at the word before it. The whole name stays in the
+     hint of the row. */
+  var TINY_LETTER = /[ijl]/, THIN_LETTER = /[tfr]/, STOP_SIGN = /[.,:;!|'"()]/,
+      WIDE_LETTER = /[mwMW\u0416\u0424\u0428\u0429\u042b\u042e\u041c\u0436\u0444\u0448\u0449\u044b\u044e\u043c]/,
+      LATIN_CAPITAL = /[A-Z]/, CYRILLIC_CAPITAL = /[\u0410-\u042f\u0401]/, CYRILLIC_LETTER = /[\u0430-\u044f\u0451]/;
+  var TITLE_MARGIN = 22;      // 12px before the name, 10px after it, before the plot
+  function letterEm(ch) {
+    if (ch === " ") return 0.28;
+    if (TINY_LETTER.test(ch)) return 0.27;
+    if (THIN_LETTER.test(ch)) return 0.39;
+    if (STOP_SIGN.test(ch)) return 0.33;
+    if (WIDE_LETTER.test(ch)) return 0.9;
+    if (LATIN_CAPITAL.test(ch)) return 0.69;
+    if (CYRILLIC_CAPITAL.test(ch)) return 0.76;
+    if (CYRILLIC_LETTER.test(ch)) return 0.62;
+    return 0.6;
+  }
+  function cutTitle(text, cut) {
+    if (cut >= text.length) return text;
+    var kept = text.slice(0, cut).replace(/[\s,;:!?(-]+$/, "");
+    var space = kept.lastIndexOf(" ");
+    if (space > 0 && kept.length - space - 1 < 3) kept = kept.slice(0, space);
+    return kept + "…";
+  }
+  function fitTitle(text, width, size) {
     text = String(text || "");
-    return text.length > limit ? text.slice(0, limit - 1).replace(/\s+$/, "") + "…" : text;
+    var room = (width - TITLE_MARGIN) / size - 0.6;   // and the ellipsis
+    var used = 0, cut = text.length;
+    for (var i = 0; i < text.length; i++) {
+      used += letterEm(text.charAt(i));
+      if (used > room) { cut = i; break; }
+    }
+    return cutTitle(text, cut);
+  }
+  function measureTitles(width) {
+    var svg = $("timeline");
+    if (!svg || typeof svg.querySelectorAll !== "function") return;   // the fake page of the tests
+    Array.prototype.forEach.call(svg.querySelectorAll(".row-title"), function (el) {
+      var node = el.lastChild, whole = el.firstChild;
+      if (!node || typeof node.data !== "string" || !whole ||
+          typeof el.getComputedTextLength !== "function") return;
+      var room = width - TITLE_MARGIN, cut = node.data.length;
+      while (el.getComputedTextLength() > room && cut > 1) {
+        cut -= 1;
+        node.data = cutTitle(whole.textContent, cut);
+      }
+    });
   }
   function lines(parts) { return parts.filter(Boolean).map(function (p) { return "<p>" + esc(p) + "</p>"; }).join(""); }
   /* Technical fields as one "key: value" line each; empty fields are left
-     out, nested ones stay JSON. Readable first, complete second. */
+     out, nested ones stay JSON. Readable first, complete second. The key
+     and the value are two colours, so the eye finds the field by its key
+     and reads the value. */
   function fmtTech(obj) {
     return Object.keys(obj || {}).filter(function (k) {
       var v = obj[k];
       return v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && !v.length);
     }).map(function (k) {
       var v = obj[k];
-      return k + ": " + (v && typeof v === "object" ? JSON.stringify(v) : String(v));
+      return '<span class="k">' + esc(k) + ":</span> " +
+        esc(v && typeof v === "object" ? JSON.stringify(v) : String(v));
     }).join("\n");
   }
   function techBlock(tech) {
-    return store.mode === "advanced" && tech ? '<div class="tech hidden">' + esc(fmtTech(tech)) + '</div>' : "";
+    return store.mode === "advanced" && tech ? '<div class="tech hidden">' + fmtTech(tech) + '</div>' : "";
   }
 
   /* ---- theme & mode: persisted, never touch team state ---- */
@@ -115,6 +223,39 @@
   $("themeBtn").addEventListener("click", function () {
     store.theme = store.theme === "light" ? "dark" : "light";
     writePref("at.theme", store.theme); applyPrefs();
+  });
+  /* ---- language: remembered like the theme. The words of the data come
+     from the server, so another language is another picture; the reader's
+     place (the scroll, the open sheet, the graph, the filters) stays. ---- */
+  function applyLanguage() {
+    document.documentElement.setAttribute("lang", store.lang);
+    document.title = tr("page.title");
+    var select = $("langSelect");
+    if (select && select.value !== store.lang) select.value = store.lang;
+    // The lists of the feed's two selects come with the data; until then,
+    // and in a language just chosen, each holds its one "all" option.
+    $("feedWho").innerHTML = '<option value="">' + esc(tr("page.feed.who_all")) + "</option>";
+    $("feedTask").innerHTML = '<option value="">' + esc(tr("page.feed.task_all")) + "</option>";
+    Array.prototype.forEach.call(document.querySelectorAll("[data-i18n]"), function (el) {
+      el.textContent = tr(el.getAttribute("data-i18n"));
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-i18n-aria-label]"), function (el) {
+      el.setAttribute("aria-label", tr(el.getAttribute("data-i18n-aria-label")));
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-i18n-placeholder]"), function (el) {
+      el.setAttribute("placeholder", tr(el.getAttribute("data-i18n-placeholder")));
+    });
+  }
+  $("langSelect").addEventListener("change", function () {
+    var lang = $("langSelect").value;
+    if (lang === store.lang || WORDS.langs.indexOf(lang) < 0) return;
+    store.lang = lang;
+    writePref("at.lang", lang);
+    API = api();
+    feedView.older = [];             // their titles are in the language just left
+    applyLanguage();
+    takeSnapshot(true);
+    if (sheetTarget && sheetTarget.kind === "task") loadHistory(sheetTarget.key);
   });
   function switchMode(mode) {
     store.mode = mode; writePref("at.mode", mode); applyPrefs();
@@ -140,31 +281,32 @@
     if (!lastSnap) return;
     var delta = Math.round((Date.now() - snapshotAt) / 1000);
     var elapsed = $("elapsed");
-    elapsed.textContent = (lastSnap.finished ? "работа заняла " : "в работе ") +
-      fmtDur(Number(lastSnap.elapsed_s) + (lastSnap.finished ? 0 : delta));
+    elapsed.textContent = tr(lastSnap.finished ? "page.header.elapsed.finished" : "page.header.elapsed.running",
+      {duration: fmtDur(Number(lastSnap.elapsed_s) + (lastSnap.finished ? 0 : delta))});
     var timed = document.querySelectorAll("[data-silent],[data-worked]");
     Array.prototype.forEach.call(timed, function (el) {
       var silent = el.getAttribute("data-silent"), worked = el.getAttribute("data-worked");
-      if (silent !== null) el.textContent = "последняя активность " + fmtDur(Number(silent) + delta) + " назад";
+      if (silent !== null) el.textContent = tr("page.silent_ago", {duration: fmtDur(Number(silent) + delta)});
       else if (worked !== null && el.getAttribute("data-live")) el.textContent = fmtDur(Number(worked) + delta);
     });
   }
 
   function renderHeader(snap) {
     var project = snap.project || {}, rs = snap.run || {};
-    $("projectName").textContent = project.name || "AI-команда";
+    $("projectName").textContent = project.name || tr("page.project.fallback");
     $("projectGoal").textContent = project.goal || rs.hint || "";
-    $("runStateText").textContent = rs.state || "нет данных";
-    var rsKind = !rs.state ? "idle" : /внимание/.test(rs.state) ? "problem"
-      : /Пауза/.test(rs.state) ? "attention" : /Завершено|Готово/.test(rs.state) ? "done" : "busy";
+    $("runStateText").textContent = rs.state || tr("page.run.no_data");
+    // The tone of the state is the server's key; the words are not read.
+    var rsKind = !rs.state ? "idle" : rs.kind || "busy";
     $("runState").className = "pill";
     $("runDot").className = "dot " + rsKind;
     $("elapsed").classList.remove("hidden");
     var started = $("startedAt");
     started.classList.remove("hidden");
-    started.textContent = "старт " + fmtStart(project.started_at);
+    started.textContent = tr("page.header.started", {when: fmtStart(project.started_at)});
     timers();
   }
+  function setUpdated(now) { $("updatedAt").textContent = tr("page.updated", {time: fmtClock(now)}); }
 
   function renderProgress(p) {
     // Numbers from the wire are forced to numbers before they reach the
@@ -177,31 +319,34 @@
     bar.style.strokeDashoffset = c * (1 - pct / 100);
     bar.style.opacity = "1";       // the bar is not drawn before the first answer
     $("ringPct").textContent = pct + "%";
-    $("ringImg").setAttribute("aria-label", "Выполнено " + pct + " процентов задач");
+    $("ringImg").setAttribute("aria-label", tr("page.progress.aria", {pct: pct}));
+    var noun = function (n) { return tr("page.noun.stage", {n: n}); };
     var story;
-    if (total === 0) story = "В плане пока нет задач.";
-    else if (total && done === total) story = "Все задачи выполнены. Результат проверен и готов.";
-    else if (attention && active) story = "Ещё " + active + " " + plural(active, "задача", "задачи", "задач") + " в работе, " +
-      (attention === 1 ? "одна ждёт вашего решения."
-       : attention + " " + plural(attention, "задача", "задачи", "задач") + " ждут вашего решения.");
+    if (total === 0) story = tr("page.progress.story.empty");
+    else if (total && done === total) story = tr("page.progress.story.all_done");
+    else if (attention && active) story = attention === 1
+      ? tr("page.progress.story.active_one", {n: active, noun: noun(active)})
+      : tr("page.progress.story.active_many", {n: active, noun: noun(active), m: attention, noun2: noun(attention)});
     else if (attention) story = attention === 1
-      ? "Команда остановилась на задаче, которая требует вашего решения."
-      : "Команда остановилась: " + attention + " " + plural(attention, "задача", "задачи", "задач") + " требуют вашего решения.";
-    else if (active) story = "Команда работает. " + active + " " + plural(active, "задача", "задачи", "задач") + " в работе.";
-    else story = "Задачи в очереди, исполнители скоро приступят.";
+      ? tr("page.progress.story.stopped")
+      : tr("page.progress.story.stopped_many", {n: attention});
+    else if (active) story = tr("page.progress.story.working", {n: active});
+    else story = tr("page.progress.story.queued");
     $("storyLine").textContent = story;
     $("counters").innerHTML =
-      '<span class="counter"><span class="dot done"></span>Завершено <b>' + done + '</b> из ' + total + '</span>' +
-      '<span class="counter"><span class="dot busy"></span>Выполняется <b>' + active + '</b></span>' +
-      (attention ? '<span class="counter"><span class="dot attention"></span>Требует внимания <b>' + attention + '</b></span>' : '');
+      '<span class="counter"><span class="dot done"></span>' + tr("page.progress.done") + ' <b>' + done + "</b> " +
+        tr("page.progress.of") + " " + total + '</span>' +
+      '<span class="counter"><span class="dot busy"></span>' + tr("page.progress.in_work") + ' <b>' + active + '</b></span>' +
+      (attention ? '<span class="counter"><span class="dot attention"></span>' + tr("page.progress.needs_attention") +
+        ' <b>' + attention + '</b></span>' : '');
   }
 
   /* The three checkpoints the engine really records. No percentage is
      invented between them (spec 4.2). */
   function track(points, labels) {
-    var names = ["Начата", "Передана на проверку", "Принята"];
+    var names = ["started", "submitted", "accepted"].map(function (k) { return tr("page.checkpoint." + k); });
     var passed = points.filter(Boolean).length;
-    return '<span class="track" role="img" aria-label="Пройдено шагов: ' + passed + ' из 3">' +
+    return '<span class="track" role="img" aria-label="' + esc(tr("page.track.aria", {passed: passed})) + '">' +
       points.map(function (on, i) {
         return (i ? '<i class="link' + (points[i] && points[i - 1] ? " on" : "") + '"></i>' : "") +
           '<i class="point' + (on ? " on" : "") + '"' + (labels ? ' title="' + names[i] + '"' : "") + '></i>';
@@ -211,17 +356,18 @@
 
   function renderNow(tasks, cost) {
     var live = tasks.filter(function (t) { return t.active; });
-    var html = live.map(function (t) {
+    var html = fold("nowList", live, function (t) {
       var since = t.silent_s == null ? "" :
-        '<div class="since" data-silent="' + (Number(t.silent_s) || 0) + '">последняя активность ' + fmtDur(Number(t.silent_s) || 0) + " назад</div>";
+        '<div class="since" data-silent="' + (Number(t.silent_s) || 0) + '">' +
+        esc(tr("page.silent_ago", {duration: fmtDur(Number(t.silent_s) || 0)})) + "</div>";
       var attempt = Number(t.attempt) || 0;
-      var doing = t.silent ? "ожидается ответ исполнителя"
-        : t.state === "На проверке" ? "результат передан на проверку качества"
-        : "работает над задачей" + (attempt > 1 ? ", попытка " + attempt : "");
+      var doing = t.silent ? tr("page.now.silent")
+        : t.state_key === "awaiting_verification" ? tr("page.now.on_check")
+        : tr("page.now.working") + (attempt > 1 ? tr("page.now.attempt", {n: attempt}) : "");
       var worked = t.worked_s == null ? "" :
-        ' · в работе <span data-worked="' + (Number(t.worked_s) || 0) + '" data-live="1">' + fmtDur(Number(t.worked_s) || 0) + "</span>";
+        " · " + tr("page.now.in_work") + ' <span data-worked="' + (Number(t.worked_s) || 0) + '" data-live="1">' + fmtDur(Number(t.worked_s) || 0) + "</span>";
       var last = t.last_event && t.last_event.title ?
-        '<div class="last">Последнее обновление: ' + esc(t.last_event.title) +
+        '<div class="last">' + esc(tr("page.now.last_update")) + esc(t.last_event.title) +
           (t.last_event.detail ? ' <span class="muted">' + esc(t.last_event.detail) + "</span>" : "") + "</div>" : "";
       return '<article class="now-card"><div class="avatar" aria-hidden="true">' + esc(roleLetter(t.role)) + '</div>' +
         '<div><h3>' + esc(t.title) + '</h3><div class="role">' + esc(t.role) + '</div>' +
@@ -229,59 +375,60 @@
         '<div class="meta"><span class="state ' + esc(t.kind) + '">' + icon(t.icon) + esc(t.state) + '</span>' + since + '</div>' +
         (t.violations && t.violations.length ? '<div class="files">' + t.violations.map(function (f) { return fileChip(f, true); }).join("") + '</div>' : '') +
         '</article>';
-    }).join("");
+    });
     if (!live.length) {
       var anyDone = tasks.some(function (t) { return t.kind === "done"; });
-      html = '<div class="empty">' + (anyDone ? "Сейчас никто не занят: активных задач нет." : "Исполнители ещё не приступали к задачам.") + '</div>';
+      html = '<div class="empty">' + esc(anyDone ? tr("page.now.none_done") : tr("page.now.none_yet")) + '</div>';
     }
     if (cost) {
       var spend;
-      if (!(Number(cost.tokens) || 0) && !(Number(cost.usd) || 0)) spend = "данных о расходах пока нет";
-      else if (Number(cost.usd) > 0) spend = (cost.complete ? "" : "не менее ") + "$" + Number(cost.usd).toFixed(2);
-      else spend = "не определены";
-      html += '<div class="small muted cost">Затраты: <b>' + esc(spend) + '</b>' +
-        (cost.complete || Number(cost.usd) > 0 ? "" : ' <span class="muted">(данные о ценах недоступны)</span>') +
-        ' · <span class="nowrap">объём использования AI: ' + (Number(cost.tokens) || 0).toLocaleString("ru-RU") + '</span></div>';
+      if (!(Number(cost.tokens) || 0) && !(Number(cost.usd) || 0)) spend = tr("page.now.no_spend_data");
+      else if (Number(cost.usd) > 0) spend = (cost.complete ? "" : tr("page.now.at_least")) + "$" + Number(cost.usd).toFixed(2);
+      else spend = tr("page.now.spend_undefined");
+      html += '<div class="small muted cost">' + esc(tr("page.now.spend")) + '<b>' + esc(spend) + '</b>' +
+        (cost.complete || Number(cost.usd) > 0 ? "" : ' <span class="muted">' + esc(tr("page.now.prices_unknown")) + '</span>') +
+        ' · <span class="nowrap">' + esc(tr("page.now.ai_usage")) + (Number(cost.tokens) || 0).toLocaleString(locale()) + '</span></div>';
     }
     paint($("nowList"), html);
   }
 
   function renderTeam(agents, tasks) {
-    paint($("teamList"), agents.map(function (a, index) {
+    paint($("teamList"), fold("teamList", agents, function (a, index) {
       var facts = [];
-      if (a.checks != null) facts.push("проверок: " + (Number(a.checks) || 0) +
-        (Number(a.completed) > 0 ? " · принято по проверке: " + (Number(a.completed) || 0) : ""));
-      else facts.push("завершено " + (Number(a.completed) || 0) + " из " + (Number(a.total) || 0));
-      if (a.worked_s != null) facts.push('в работе <span data-worked="' + (Number(a.worked_s) || 0) + '" data-live="1">' + fmtDur(Number(a.worked_s) || 0) + "</span>");
-      if (a.silent_s != null) facts.push('<span data-silent="' + (Number(a.silent_s) || 0) + '">последняя активность ' + fmtDur(Number(a.silent_s) || 0) + " назад</span>");
+      if (a.checks != null) facts.push(tr("page.team.checks") + (Number(a.checks) || 0) +
+        (Number(a.completed) > 0 ? tr("page.team.accepted_by_check") + (Number(a.completed) || 0) : ""));
+      else facts.push(tr("page.team.completed_of", {done: Number(a.completed) || 0, total: Number(a.total) || 0}));
+      if (a.worked_s != null) facts.push(tr("page.team.in_work") + ' <span data-worked="' + (Number(a.worked_s) || 0) + '" data-live="1">' + fmtDur(Number(a.worked_s) || 0) + "</span>");
+      if (a.silent_s != null) facts.push('<span data-silent="' + (Number(a.silent_s) || 0) + '">' +
+        esc(tr("page.silent_ago", {duration: fmtDur(Number(a.silent_s) || 0)})) + "</span>");
       return '<article class="person ' + esc(a.kind || "idle") + '" role="button" tabindex="0" data-specialist="' + index + '">' +
         '<div class="avatar" aria-hidden="true">' + esc(roleLetter(a.name)) + '</div>' +
         '<div class="who"><h3>' + esc(a.name) + '</h3><div class="does">' + esc(a.does) + '</div>' +
         '<div class="doing">' + esc(a.doing) + '</div><div class="facts">' + facts.join(" · ") + "</div></div>" +
         '<span class="state ' + esc(a.kind || "idle") + '">' + icon(a.icon) + esc(a.state) + "</span>" +
         "</article>";
-    }).join("") || '<div class="empty">Специалистов пока нет: план ещё не сформирован.</div>');
+    }) || '<div class="empty">' + esc(tr("page.team.empty")) + '</div>');
   }
 
   function renderAttention(items) {
     $("attCount").textContent = items.length;
     $("attCount").className = "pill" + (items.length ? " state attention" : "");
     $("attCard").className = "card" + (items.length ? " attention" : "");
-    if (!items.length) { paint($("attList"), '<div class="empty">Ничего не требует вашего решения. Команда справляется сама.</div>'); return; }
-    paint($("attList"), items.map(function (a) {
+    if (!items.length) { paint($("attList"), '<div class="empty">' + esc(tr("page.attention.empty")) + '</div>'); return; }
+    paint($("attList"), fold("attList", items, function (a) {
       return '<article class="attention-item ' + esc(a.kind) + '"><h3>' + icon(a.icon) + '<span>' + esc(a.title) + '</span></h3>' +
-        (a.remarks ? '<div class="remarks"><b>Замечания проверяющего</b>' + esc(a.remarks) + '</div>' : '') +
-        '<dl>' +
-        '<dt>Что произошло</dt><dd>' + esc(a.what) + '</dd>' +
-        '<dt>Почему это важно</dt><dd>' + esc(a.why) + '</dd>' +
-        '<dt>Что система сделала</dt><dd>' + esc(a.tried) + '</dd>' +
-        '<dt>Что нужно от вас</dt><dd class="ask">' + esc(a.action) + '</dd>' +
-        '<dt>Если ничего не делать</dt><dd>' + esc(a.if_nothing) + '</dd></dl></article>';
-    }).join(""));
+        (a.remarks ? '<div class="remarks"><b>' + esc(tr("page.attention.remarks")) + '</b>' + esc(a.remarks) + '</div>' : '') +
+        "<dl>" +
+        "<dt>" + esc(tr("page.attention.what")) + "</dt><dd>" + esc(a.what) + "</dd>" +
+        "<dt>" + esc(tr("page.attention.why")) + "</dt><dd>" + esc(a.why) + "</dd>" +
+        "<dt>" + esc(tr("page.attention.tried")) + "</dt><dd>" + esc(a.tried) + "</dd>" +
+        "<dt>" + esc(tr("page.attention.action")) + '</dt><dd class="ask">' + esc(a.action) + "</dd>" +
+        "<dt>" + esc(tr("page.attention.if_nothing")) + "</dt><dd>" + esc(a.if_nothing) + "</dd></dl></article>";
+    }));
   }
 
   function renderPlan(tasks) {
-    paint($("planList"), tasks.map(function (t, i) {
+    paint($("planList"), fold("planList", tasks, function (t, i) {
       var bad = list(t.violations);
       var changed = list(t.changed_files);
       var files = changed.map(function (f) { return fileChip(f, bad.indexOf(f) >= 0); }).join("") +
@@ -293,17 +440,17 @@
         '<div class="mark">' + icon(t.icon) + '</div>' +
         '<div><div class="t">' + (i + 1) + ". " + esc(t.title) + '</div>' +
         '<div class="s"><div>' + esc(t.state_hint) + "</div>" +
-        (deps.length ? "<div>после: " + esc(deps.join(", ")) + "</div>" : "") +
-        (t.next_step ? "<div>дальше: " + esc(t.next_step) + "</div>" : "") + "</div>" +
+        (deps.length ? "<div>" + esc(tr("page.plan.after")) + esc(deps.join(", ")) + "</div>" : "") +
+        (t.next_step ? "<div>" + esc(tr("page.plan.next")) + esc(t.next_step) + "</div>" : "") + "</div>" +
         track(checkpoints(t), false) +
         (files ? '<div class="files">' + files + "</div>" :
-          expected.length ? '<div class="files"><span class="label">результат:</span>' +
+          expected.length ? '<div class="files"><span class="label">' + esc(tr("page.plan.result")) + '</span>' +
             expected.map(function (f) { return fileChip(f, false); }).join("") + "</div>" : "") +
         techBlock(t.tech) +
         "</div>" +
-        '<div class="who">' + esc(t.role) + (failed ? "<br>" + failed + " " + plural(failed, "раз", "раза", "раз") + " возвращена на доработку" : "") + "</div>" +
+        '<div class="who">' + esc(t.role) + (failed ? "<br>" + esc(tr("page.plan.returned", {n: failed})) : "") + "</div>" +
         "</div>";
-    }).join("") || '<div class="empty">План ещё не сформирован.</div>');
+    }) || '<div class="empty">' + esc(tr("page.plan.empty")) + '</div>');
   }
 
   function renderFeed(events, knownSeq) {
@@ -318,13 +465,13 @@
     // The lead and the system are no card: their lines are found by name.
     all.forEach(function (e) { if (e.specialist && e.by == null) names[e.specialist] = true; });
     var who = $("feedWho"), current = feedView.who;
-    paint(who, '<option value="">Все специалисты</option>' +
+    paint(who, '<option value="">' + esc(tr("page.feed.who_all")) + "</option>" +
       list(lastSnap && lastSnap.agents).map(function (a, index) {
         return '<option value="' + index + '">' + esc(a.name) + "</option>";
       }).join("") + Object.keys(names).map(function (name) { return '<option value="' + esc(name) + '">' + esc(name) + "</option>"; }).join(""));
     who.value = current;
     var stage = $("feedTask");
-    paint(stage, '<option value="">Все этапы</option>' +
+    paint(stage, '<option value="">' + esc(tr("page.feed.task_all")) + "</option>" +
       list(lastSnap && lastSnap.tasks).map(function (t) {
         return '<option value="' + esc(t.title) + '">' + esc(t.title) + "</option>";
       }).join(""));
@@ -332,7 +479,9 @@
     var idsByTitle = {};
     list(lastSnap && lastSnap.tasks).forEach(function (t) { idsByTitle[t.title] = t.id; });
     var pause = $("feedPause");
-    pause.textContent = feedView.paused ? "Продолжить" + (feedView.unseen ? " (" + feedView.unseen + " новых)" : "") : "Пауза";
+    pause.textContent = feedView.paused
+      ? tr("page.feed.resume") + (feedView.unseen ? tr("page.feed.resume_new", {n: feedView.unseen}) : "")
+      : tr("page.feed.pause");
     pause.setAttribute("aria-pressed", String(feedView.paused));
     pause.classList.toggle("on", feedView.paused);
     var oldest = all.reduce(function (low, e) { return Math.min(low, e.seq); }, Infinity);
@@ -350,7 +499,7 @@
         (e.detail ? '<div class="dd">' + esc(e.detail) + '</div>' : '') +
         techBlock(e.tech) +
         "</div></div>";
-    }).join("") || '<div class="empty">' + (all.length ? "По этим условиям событий нет." : "Событий пока нет.") + "</div>");
+    }).join("") || '<div class="empty">' + esc(all.length ? tr("page.feed.empty_filtered") : tr("page.feed.empty")) + "</div>");
   }
 
   /* ---- the plan as a graph (spec 6): left to right, the position is the
@@ -409,8 +558,9 @@
       if (!a || !b) return "";
       var x1 = a.x + NODE_W, y1 = a.y + NODE_H / 2, x2 = b.x, y2 = b.y + NODE_H / 2, mx = (x1 + x2) / 2;
       return '<path class="link ' + esc((byId[e.from] || {}).kind || "idle") + (shown[e.from] && shown[e.to] ? "" : " dim") +
-        '" d="M' + x1 + " " + y1 + "C" + mx + " " + y1 + " " + mx + " " + y2 + " " + x2 + " " + y2 + '"><title>Результат этапа «' +
-        esc((byId[e.from] || {}).title || e.from) + "» нужен для этапа «" + esc((byId[e.to] || {}).title || e.to) + "»</title></path>";
+        '" d="M' + x1 + " " + y1 + "C" + mx + " " + y1 + " " + mx + " " + y2 + " " + x2 + " " + y2 + '"><title>' +
+        esc(tr("page.graph.link_title", {from: (byId[e.from] || {}).title || e.from,
+                                        to: (byId[e.to] || {}).title || e.to})) + "</title></path>";
     }).join("");
     var nodes = plan.nodes.map(function (n) {
       var t = byId[n.id] || {}, p = pos[n.id];
@@ -474,7 +624,10 @@
         redrawGraph();
       });
     });
-    window.addEventListener("resize", function () { graphFit(); graphBox(); graphMove(); });
+    window.addEventListener("resize", function () {
+      graphFit(); graphBox(); graphMove();
+      if (lastSnap) renderTimeline(lastSnap.timeline);   // the column of names follows the card
+    });
   })();
   opener($("graph"), "data-task", function (id) { openSheet("task", id); loadHistory(id); });
 
@@ -482,14 +635,32 @@
   var SPAN_ORDER = ["work", "check", "fix", "wait", "recovery", "done", "stopped"];
   function renderTimeline(tl) {
     var rows = list(tl && tl.rows);
-    if (!tl || !rows.length) { paint($("timeline"), ""); paint($("timeLegend"), ""); return; }
+    if (!tl || !rows.length) {
+      paint($("timeline"), ""); paint($("timeLegend"), "");
+      $("timeMore").classList.add("hidden");
+      return;
+    }
     var start = Date.parse(tl.start), end = Date.parse(tl.end) || Date.now();
     if (!(end > start)) end = start + 3600000;
-    var left = 172, top = 34, rowH = 46;
+    var top = 34, rowH = 46, titleSize = 12.5;
     // Drawn at real size: shrinking a diagram makes its words unreadable.
     // A narrow window scrolls it sideways instead.
-    var plotW = Math.max(360, ($("timeline").clientWidth || 680) - left - 16);
-    var width = left + plotW + 16, height = top + rows.length * rowH + 12;
+    // The room is the card's, not the diagram's own width (which is set
+    // here and would feed itself back). The column of names takes what the
+    // card can give without pushing the plot under its least readable
+    // width, 300px, and without a sideways scroll on a desktop window:
+    // from 172 to 256px.
+    var wrap = $("timeline").parentElement;
+    var card = wrap && wrap.clientWidth || 680, plotMin = 300, edge = 8;
+    var left = Math.max(172, Math.min(256, card - plotMin - edge));
+    var plotW = Math.max(plotMin, card - left - edge);
+    // A long list folds like the other lists; its button stands under the diagram.
+    var whole = unfolded.timeline || rows.length <= FOLD_AT;
+    var shownRows = whole ? rows : rows.slice(0, FOLD_AT);
+    var width = left + plotW + edge, height = top + shownRows.length * rowH + 12;
+    var more = $("timeMore");
+    more.classList.toggle("hidden", whole);
+    if (!whole) more.textContent = tr("page.fold.more", {n: rows.length - FOLD_AT});
     var spanName = function (sp) { return (tl.span_text || {})[sp.kind] || sp.text || sp.kind; };
     var at = function (iso) {
       var t = Date.parse(iso);
@@ -502,16 +673,18 @@
         '<text class="tick" x="' + x + '" y="' + (top - 10) + '" text-anchor="' + (i === 0 ? "start" : i === 4 ? "end" : "middle") + '">' +
         fmtClock(new Date(ts).toISOString()) + "</text>";
     }
-    var body = rows.map(function (row, index) {
+    var body = shownRows.map(function (row, index) {
       var y = top + index * rowH;
       var spans = list(row.spans).map(function (sp) {
         var x1 = at(sp.from), x2 = Math.max(at(sp.to), x1 + 3);
         return '<rect class="span ' + esc(sp.kind) + '" x="' + x1 + '" y="' + (y + 12) + '" width="' + (x2 - x1) + '" height="18" rx="9">' +
-          "<title>" + esc(spanName(sp) + ": с " + fmtClock(sp.from) + " по " + fmtClock(sp.to)) + "</title></rect>";
+          "<title>" + esc(tr("page.timeline.span_title", {text: spanName(sp), from: fmtClock(sp.from),
+                                                        to: fmtClock(sp.to)})) + "</title></rect>";
       }).join("");
       var marks = list(row.marks).map(function (m) {
         return '<circle class="tmark ' + esc(m.kind || "normal") + '" cx="' + at(m.ts) + '" cy="' + (y + 21) + '" r="4">' +
-          "<title>" + esc(fmtClock(m.ts) + " · " + m.title + (m.detail ? ": " + m.detail : "")) + "</title></circle>";
+          "<title>" + esc(tr("page.timeline.mark_title", {time: fmtClock(m.ts), title: m.title,
+                                                        detail: m.detail || ""})) + "</title></circle>";
       }).join("");
       // An invisible plate the size of the whole row: without it only the
       // letters and the bars of a row answer the pointer, in gaps between
@@ -519,21 +692,22 @@
       return '<g class="trow" data-task="' + esc(row.id) + '" role="button" tabindex="0" aria-label="' + esc(row.title + ", " + row.state) + '">' +
         '<rect class="hit" x="0" y="' + y + '" width="' + width + '" height="' + rowH + '"/>' +
         '<text class="row-title" x="12" y="' + (y + 18) + '"><title>' + esc(row.title) + "</title>" +
-        esc(shorten(row.title, 26)) + "</text>" +
+        esc(fitTitle(row.title, left, titleSize)) + "</text>" +
         '<text class="row-state" x="12" y="' + (y + 34) + '">' + esc(row.state) + "</text>" + spans + marks +
         // What is not drawn is said: the marks of a long history are counted.
         (Number(row.marks_more) > 0 ? '<text class="row-more" x="' + (width - 12) + '" y="' + (y + 34) +
-          '" text-anchor="end">ещё ' + row.marks_more + "</text>" : "") + "</g>";
+          '" text-anchor="end">' + esc(tr("page.timeline.more", {n: row.marks_more})) + "</text>" : "") + "</g>";
     }).join("");
     $("timeline").setAttribute("viewBox", "0 0 " + width + " " + height);
     $("timeline").setAttribute("width", width);
     $("timeline").setAttribute("height", height);
     paint($("timeline"), axis + body);
-    var present = {};
-    rows.forEach(function (row) { row.spans.forEach(function (sp) { present[sp.kind] = true; }); });
+    measureTitles(left);
+    var present = {};   // the legend explains what is drawn: the rows that are shown
+    shownRows.forEach(function (row) { list(row.spans).forEach(function (sp) { present[sp.kind] = true; }); });
     paint($("timeLegend"), SPAN_ORDER.filter(function (kind) { return present[kind]; }).map(function (kind) {
       return '<span class="legend-item"><i class="swatch ' + esc(kind) + '"></i>' + esc(tl.span_text[kind] || kind) + "</span>";
-    }).join("") + '<span class="legend-item"><i class="swatch mark"></i>событие</span>');
+    }).join("") + '<span class="legend-item"><i class="swatch mark"></i>' + esc(tr("page.timeline.event")) + "</span>");
   }
   opener($("timeline"), "data-task", function (id) { openSheet("task", id); loadHistory(id); });
 
@@ -607,7 +781,6 @@
      with the words that say what it counts; a bar gets its width through
      the style object, never through a style attribute (the page's policy
      allows no inline style). ---- */
-  function noun(n, one, few, many) { return plural(n, one, few, many); }
   function stats(items, cls) {
     return '<div class="stats' + (cls ? " " + cls : "") + '">' + items.map(function (it) {
       return '<div class="stat"><b>' + esc(it.n) + "</b><span>" + esc(it.label) + "</span>" +
@@ -629,13 +802,12 @@
     Object.keys(unknown).forEach(function (k) { names[k] = true; });
     return Object.keys(names).map(function (name) {
       var value = Number(sums[name]) || 0, missing = Number(unknown[name]) || 0;
-      return {name: name, value: value, text: value ? moneyText(value) : "не определена",
-              note: missing ? "и ещё цена " + missing + " " + (missing === 1 ? "записи" : "записей") +
-                " неизвестна" : ""};
+      return {name: name, value: value, text: value ? moneyText(value) : tr("page.money.undefined"),
+              note: missing ? tr("page.money.rows_note", {n: missing}) : ""};
     });
   }
   function bars(rows) {
-    if (!rows.length) return '<p class="muted small">Данных пока нет.</p>';
+    if (!rows.length) return '<p class="muted small">' + esc(tr("page.money.no_data")) + "</p>";
     var top = Math.max.apply(null, rows.map(function (r) { return Number(r.value) || 0; })) || 1;
     return '<ul class="bars">' + rows.map(function (r) {
       var share = Math.round(100 * (Number(r.value) || 0) / top);
@@ -658,7 +830,8 @@
     var coords = points.map(function (p, i) {
       return (200 * i / (points.length - 1)).toFixed(1) + "," + (38 - 36 * (Number(p.usd) || 0) / top).toFixed(1);
     }).join(" ");
-    return '<svg class="spark" viewBox="0 0 200 40" preserveAspectRatio="none" role="img" aria-label="Как росли расходы">' +
+    return '<svg class="spark" viewBox="0 0 200 40" preserveAspectRatio="none" role="img" aria-label="' +
+      esc(tr("page.quality.spark_aria")) + '">' +
       '<polyline points="' + coords + '"/></svg>';
   }
   function duo(leftTitle, leftBody, rightTitle, rightBody) {
@@ -674,17 +847,14 @@
      words: colour never carries the meaning alone. */
   function distribution(split) {
     split = split || {};
-    var parts = [
-      {key: "first", label: "С первого раза", note: "проверка пройдена без доработки"},
-      {key: "reworked", label: "После доработки", note: "сначала проверку не прошли, результат переделывался"},
-      {key: "decision", label: "Решением руководителя", note: "принято без проверки"},
-      {key: "awaiting", label: "Ещё на проверке", note: "ответ проверяющего не пришёл"}
-    ];
+    var parts = ["first", "reworked", "decision", "awaiting"].map(function (key) {
+      return {key: key, label: tr("page.dist." + key), note: tr("page.dist." + key + "_note")};
+    });
     var count = function (p) { return Number(split[p.key]) || 0; };
     var total = parts.reduce(function (sum, p) { return sum + count(p); }, 0);
     if (!total) return "";
-    return '<div class="dist" role="img" aria-label="Как результаты дошли до принятия: ' +
-      esc(parts.map(function (p) { return p.label + " " + count(p); }).join(", ")) + '">' +
+    return '<div class="dist" role="img" aria-label="' +
+      esc(tr("page.dist.aria", {parts: parts.map(function (p) { return p.label + " " + count(p); }).join(", ")})) + '">' +
       parts.map(function (p) {
         return count(p) ? '<i class="' + p.key + '" data-w="' + (100 * count(p) / total).toFixed(2) +
           '" title="' + esc(p.label + ": " + count(p)) + '"></i>' : "";
@@ -703,56 +873,60 @@
     var fails = {};
     marks.forEach(function (m) { if (m.verdict !== "pass") fails[m.task] = (fails[m.task] || 0) + 1; });
     var again = Object.keys(fails).filter(function (t) { return fails[t] > 1; }).length;
-    return "<h3>Проверки по порядку</h3>" +
-      '<div class="strip" role="img" aria-label="Проверки по порядку: ' + marks.length + " " +
-      plural(marks.length, "проверка", "проверки", "проверок") + '">' +
+    var passed = tr("page.check.passed_short"), failed = tr("page.check.failed_short");
+    return "<h3>" + esc(tr("page.checks.title")) + "</h3>" +
+      '<div class="strip" role="img" aria-label="' + esc(tr("page.checks.aria", {n: marks.length})) + '">' +
       marks.map(function (m) {
         var ok = m.verdict === "pass";
         return '<i class="' + (ok ? "ok" : "bad") + '" title="' +
-          esc(fmtClock(m.ts) + " · " + m.task + ": " + (ok ? "пройдена" : "не пройдена")) + '"></i>';
+          esc(tr("page.check.mark_title", {time: fmtClock(m.ts), task: m.task,
+                                          verdict: ok ? passed : failed})) + '"></i>';
       }).join("") + "</div>" +
-      '<p class="small muted">Слева раньше: <span class="swatch ok cap"></span> пройдена, ' +
-      '<span class="swatch bad cap"></span> вернула результат на доработку.' +
-      (again ? " " + again + " " + plural(again, "результат возвращался", "результата возвращались",
-                                          "результатов возвращались") + " на доработку больше одного раза." : "") +
-      (Number(more) > 0 ? " Раньше была ещё " + more + " " +
-        plural(Number(more), "проверка", "проверки", "проверок") + "." : "") +
+      '<p class="small muted">' + esc(tr("page.checks.earlier_left")) + '<span class="swatch ok cap"></span> ' +
+      esc(passed) + ", " + '<span class="swatch bad cap"></span> ' + esc(tr("page.checks.sent_back")) + "." +
+      (again ? " " + esc(tr("page.checks.again", {n: again})) : "") +
+      (Number(more) > 0 ? esc(tr("page.checks.more", {n: Number(more)})) : "") +
       "</p>";
   }
   function renderQuality(q) {
     if (!q) return;
     var machine = q.machine || {};
     var machineBody = machine.run
-      ? stats([{n: machine.run, label: noun(machine.run, "проверка", "проверки", "проверок"),
-                note: "команды и файлы, которые проверяет машина"},
-               {n: machine.passed, label: "пройдено"}, {n: machine.failed, label: "провалено"}])
-      : '<p class="muted small">Машинных проверок не было: критерии этих задач проверяет человек или проверяющий.</p>';
+      ? stats([{n: machine.run, label: tr("page.noun.check", {n: machine.run}),
+                note: tr("page.quality.machine_note")},
+               {n: machine.passed, label: tr("page.quality.passed")},
+               {n: machine.failed, label: tr("page.quality.failed_machine")}])
+      : '<p class="muted small">' + esc(tr("page.quality.machine_none")) + "</p>";
     var judgedBody = q.checks
-      ? stats([{n: q.checks, label: noun(q.checks, "проверка", "проверки", "проверок"),
-                note: "оценка содержания проверяющим"},
-               {n: q.passed, label: "пройдено"}, {n: q.failed, label: "не пройдено"}])
-      : '<p class="muted small">Проверок ещё не было.</p>';
+      ? stats([{n: q.checks, label: tr("page.noun.check", {n: q.checks}),
+                note: tr("page.quality.judged_note")},
+               {n: q.passed, label: tr("page.quality.passed")},
+               {n: q.failed, label: tr("page.quality.failed")}])
+      : '<p class="muted small">' + esc(tr("page.quality.judged_none")) + "</p>";
     var problems = list(q.problems);
     var qualityHtml =
       '<p class="story-text">' + esc(q.story) + "</p>" +
-      stats([{n: q.handed_over, label: "передано на проверку", note: "результатов, которые исполнители сдали"},
-             {n: q.first_time, label: q.first_time === 1 ? "прошёл с первого раза" : "прошли с первого раза",
-              note: "без доработки"},
-             {n: q.reworked, label: noun(q.reworked, "доработка", "доработки", "доработок"),
-              note: "результатов пришлось переделывать"},
-             {n: q.accepted_by_decision, label: "принято решением", note: "руководитель команды принял без проверки"}]) +
+      stats([{n: q.handed_over, label: tr("page.quality.handed_over"), note: tr("page.quality.handed_over_note")},
+             {n: q.first_time, label: tr("page.quality.first_time", {n: q.first_time}),
+              note: tr("page.quality.first_note")},
+             {n: q.reworked, label: tr("page.noun.rework", {n: q.reworked}),
+              note: tr("page.quality.reworked_note")},
+             {n: q.accepted_by_decision, label: tr("page.quality.by_decision"),
+              note: tr("page.quality.by_decision_note")}]) +
       distribution(q.split) +
-      duo("Что проверила машина", machineBody, "Что оценил проверяющий", judgedBody) +
+      duo(tr("page.quality.machine_title"), machineBody, tr("page.quality.judged_title"), judgedBody) +
       strip(q.timeline, q.timeline_more) +
-      (list(q.empty).length ? "<p class='bad-text'>Принято без единого файла: " + esc(list(q.empty).join(", ")) +
-       ". Исполнитель ничего не подготовил.</p>" : "") +
-      (problems.length ? "<h3>Найденные недостатки <span class='count'>" + (problems.length + (Number(q.problems_more) || 0)) +
+      (list(q.empty).length ? "<p class='bad-text'>" +
+       esc(tr("page.quality.empty_result", {tasks: list(q.empty).join(", ")})) + "</p>" : "") +
+      (problems.length ? "<h3>" + esc(tr("page.quality.problems_found")) + " <span class='count'>" +
+       (problems.length + (Number(q.problems_more) || 0)) +
        "</span></h3><ul class='plain'>" + problems.slice(0, 20).map(function (p) {
-        return "<li><b>" + esc(p.task) + ".</b> " + esc(p.remark || "замечаний не записано") + "</li>";
+        return "<li><b>" + esc(p.task) + ".</b> " + esc(p.remark || tr("page.quality.no_remark")) + "</li>";
       }).join("") + "</ul>" +
-       (problems.length > 20 || Number(q.problems_more) > 0 ? "<p class='small muted'>Показаны последние " +
-        Math.min(problems.length, 20) + " из " + (problems.length + (Number(q.problems_more) || 0)) + ".</p>" : "") : "") +
-      (list(q.awaited).length ? "<h3>Ещё ждут проверки</h3>" + linesOf(list(q.awaited)) : "") +
+       (problems.length > 20 || Number(q.problems_more) > 0 ? "<p class='small muted'>" +
+        esc(tr("page.quality.shown_newest", {shown: Math.min(problems.length, 20),
+                                             total: problems.length + (Number(q.problems_more) || 0)})) + "</p>" : "") : "") +
+      (list(q.awaited).length ? "<h3>" + esc(tr("page.quality.still_waiting")) + "</h3>" + linesOf(list(q.awaited)) : "") +
       techBlock(q);
     paint($("qualityBody"), qualityHtml);
     fitBars($("qualityBody"));
@@ -761,33 +935,36 @@
   function renderMoney(b, cost) {
     if (!b) return;
     var unknown = Number(b.unknown_records) || 0;
-    var reliability = unknown === 0 ? "Все расходы известны." : "Цена " + unknown + " " + (unknown === 1 ? "записи" : "записей") +
-      " неизвестна: " + (unknown === 1 ? "она не учтена" : "они не учтены") + ".";
+    var reliability = unknown === 0 ? tr("page.money.reliability.none")
+      : tr("page.money.reliability.some", {n: unknown});
     var html = '<p class="story-text">' + esc(b.story) + "</p>" +
-      stats([{n: b.spent_text, label: "потрачено", note: reliability},
-             {n: b.budget_usd == null ? "не согласован" : "$" + Number(b.budget_usd).toFixed(2), label: "бюджет"},
-             {n: b.remaining_usd == null ? "нет предела" : "$" + Number(b.remaining_usd).toFixed(2), label: "осталось"},
-             {n: b.per_task_text, label: "в среднем на задачу", note: "по задачам, которые уже начались"},
-             {n: b.per_result_text, label: "цена принятого результата", note: "расходы на все попытки, включая доработки"},
-             {n: b.per_task_usd == null ? "не задан" : "$" + Number(b.per_task_usd).toFixed(2), label: "лимит одной задачи",
-              note: "после этой суммы новая попытка задачи не начнётся"}], "wide");
+      stats([{n: b.spent_text, label: tr("page.money.spent"), note: reliability},
+             {n: b.budget_usd == null ? tr("page.money.unset") : "$" + Number(b.budget_usd).toFixed(2),
+              label: tr("page.money.budget")},
+             {n: b.remaining_usd == null ? tr("page.money.no_limit") : "$" + Number(b.remaining_usd).toFixed(2),
+              label: tr("page.money.left")},
+             {n: b.per_task_text, label: tr("page.money.per_task"), note: tr("page.money.per_task_note")},
+             {n: b.per_result_text, label: tr("page.money.per_result"), note: tr("page.money.per_result_note")},
+             {n: b.per_task_usd == null ? tr("page.money.not_set") : "$" + Number(b.per_task_usd).toFixed(2),
+              label: tr("page.money.limit"), note: tr("page.money.limit_note")}], "wide");
     if (b.budget_usd != null) {
       html += '<div class="gauge' + (b.state === "limit" ? " limit" : b.state === "warning" ? " warning" : "") +
-        '" role="img" aria-label="Израсходовано ' + Math.round(100 * (b.share || 0)) + '% бюджета">' +
+        '" role="img" aria-label="' + esc(tr("page.money.gauge_aria", {share: Math.round(100 * (b.share || 0))})) + '">' +
         '<i data-w="' + Math.min(100, Math.round(100 * (b.share || 0))) + '"></i>' +
-        '<em data-x="' + Math.round(100 * (b.warn_ratio || 0.8)) + '" title="Отсюда доска предупреждает"></em></div>' +
-        '<div class="small muted">' + (b.state === "limit" ? "Предел достигнут: новые задачи не запускаются." :
-          b.state === "warning" ? "Приближается предел бюджета." : "До предупреждения ещё " +
-          Math.max(0, Math.round(100 * ((b.warn_ratio || 0.8) - (b.share || 0)))) + "% бюджета.") + "</div>";
+        '<em data-x="' + Math.round(100 * (b.warn_ratio || 0.8)) + '" title="' + esc(tr("page.money.warn_from")) + '"></em></div>' +
+        '<div class="small muted">' + esc(b.state === "limit" ? tr("page.money.limit_reached") :
+          b.state === "warning" ? tr("page.money.warning") :
+          tr("page.money.until_warning", {share: Math.max(0, Math.round(100 * ((b.warn_ratio || 0.8) - (b.share || 0))))})) +
+        "</div>";
     }
     if (b.over_limit && b.over_limit.length) {
-      html += "<p class='bad-text'>Лимит одной задачи (" + esc("$" + Number(b.per_task_usd).toFixed(2)) + ") исчерпан: " +
-        esc(b.over_limit.join(", ")) + "</p>";
+      html += "<p class='bad-text'>" + esc(tr("page.money.over_limit", {limit: "$" + Number(b.per_task_usd).toFixed(2),
+                                                               tasks: b.over_limit.join(", ")})) + "</p>";
     }
-    html += duo("По этапам", bars(moneyRows(b.by_task, b.unknown_by_task)),
-                "По специалистам", bars(moneyRows(b.by_role, b.unknown_by_role)));
+    html += duo(tr("page.money.by_task"), bars(moneyRows(b.by_task, b.unknown_by_task)),
+                tr("page.money.by_role"), bars(moneyRows(b.by_role, b.unknown_by_role)));
     if (list(b.series).length >= 2) {
-      html += "<h3>Как росли расходы</h3>" + spark(b.series);
+      html += "<h3>" + esc(tr("page.money.spark_title")) + "</h3>" + spark(b.series);
     }
     html += modelsList(cost && cost.models);
     html += techBlock(b);
@@ -801,27 +978,27 @@
   /* Tokens and the price per model (spec 11.3), for the technical
      reader only: the simple level is not loaded with tariffs. A block
      per model, so it fits any width without a scroll of its own. */
-  var QUALITY_TEXT = {estimated: "оценка по таблице цен", stored: "цена на момент работы",
-                      unknown: "неизвестно"};
+  var KNOWN_QUALITY = ["estimated", "stored", "unknown"];   // the qualities of a price the board words
   function modelsList(rows) {
     rows = list(rows);
     if (store.mode !== "advanced" || !rows.length) return "";
     // Grouped with an ordinary space, the same on every platform.
     function num(v) { return String(Math.round(Number(v) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, " "); }
-    return "<h3>По моделям</h3>" + '<div class="records">' + rows.map(function (r) {
+    return "<h3>" + esc(tr("page.models.title")) + "</h3>" + '<div class="records">' + rows.map(function (r) {
       var price = r.price_per_1m;
-      var quality = list(r.quality).map(function (q) { return QUALITY_TEXT[q] || q; }).join(", ");
+      var quality = list(r.quality).map(function (q) {
+        return KNOWN_QUALITY.indexOf(q) >= 0 ? tr("page.price." + q) : q;
+      }).join(", ");
       return '<div class="record"><div class="tt">' + esc(r.model) + ' <span class="muted">· ' + esc(r.provider) +
-        " · " + r.records + " " + plural(r.records, "запись", "записи", "записей") + "</span></div>" +
-        "<dl><dt>Токены: вход / выход</dt><dd>" + num(r.input_tokens) + " / " + num(r.output_tokens) + "</dd>" +
-        "<dt>Кеш: чтение / запись</dt><dd>" + num(r.cache_read_tokens) + " / " + num(r.cache_write_tokens) + "</dd>" +
-        "<dt>Цена за 1 млн: вход / выход / кеш</dt><dd>" +
+        " · " + esc(tr("page.models.record", {n: r.records})) + "</span></div>" +
+        "<dl><dt>" + esc(tr("page.models.tokens")) + "</dt><dd>" + num(r.input_tokens) + " / " + num(r.output_tokens) + "</dd>" +
+        "<dt>" + esc(tr("page.models.cache")) + "</dt><dd>" + num(r.cache_read_tokens) + " / " + num(r.cache_write_tokens) + "</dd>" +
+        "<dt>" + esc(tr("page.models.price")) + "</dt><dd>" +
         esc(price ? moneyText(price.input) + " / " + moneyText(price.output) + " / " + moneyText(price.cache_read)
-                   : "модели нет в таблице цен") + "</dd>" +
-        "<dt>Расход</dt><dd>" + (r.usd ? moneyText(r.usd) : "не определена") +
-        (r.unknown ? ' <span class="muted">(' + r.unknown + " " +
-          plural(r.unknown, "запись", "записи", "записей") + " без цены)</span>" : "") +
-        ' <span class="muted">' + esc(quality || "неизвестно") + "</span></dd></dl></div>";
+                  : tr("page.models.no_price")) + "</dd>" +
+        "<dt>" + esc(tr("page.models.spend")) + "</dt><dd>" + (r.usd ? moneyText(r.usd) : tr("page.money.undefined")) +
+        (r.unknown ? ' <span class="muted">(' + esc(tr("page.models.unpriced", {n: r.unknown})) + ")</span>" : "") +
+        ' <span class="muted">' + esc(quality || tr("page.price.unknown")) + "</span></dd></dl></div>";
     }).join("") + "</div>";
   }
   function renderProblems(r) {
@@ -838,20 +1015,21 @@
           (i.task ? " <span class='muted'>· " + esc(i.task) + "</span>" : "") +
           (i.when ? " <time class='muted small'>" + esc(fmtClock(i.when)) + "</time>" : "") + "</div>" +
           (i.detail ? '<div class="dd">' + esc(i.detail) + "</div>" : "") +
-          '<div class="dd">Система ' + esc(i.did.join(", ")) + ".</div>" +
-          (i.saved ? '<div class="dd">Сохранено: ' + esc(i.saved) + ".</div>" : "") +
-          '<div class="dd outcome">Итог: ' + esc(i.outcome) + (i.risk_of_loss ? ". Есть риск потери результата." : ".") + "</div>" +
+          '<div class="dd">' + esc(tr("page.problems.system_did", {did: i.did.join(", ")})) + ".</div>" +
+          (i.saved ? '<div class="dd">' + esc(tr("page.problems.saved")) + esc(i.saved) + ".</div>" : "") +
+          '<div class="dd outcome">' + esc(tr("page.problems.outcome")) + esc(i.outcome) +
+          (i.risk_of_loss ? esc(tr("page.problems.risk")) : ".") + "</div>" +
           (i.human_needed ? '<div class="dd"><b>' + esc(i.action) + "</b></div>" : "") +
           "</div></li>";
       }).join("") + "</ul>";
       if (Number(r.more) > 0) {
-        html += "<p class='small muted'>Показаны последние " + r.shown + " из " + r.total +
-          ". Остальные случились раньше.</p>";
+        html += "<p class='small muted'>" +
+          esc(tr("page.problems.shown_newest", {shown: r.shown, total: r.total})) + "</p>";
       }
       var repeated = Object.keys(r.repeated || {});
       if (repeated.length) {
-        html += "<p class='small muted'>Повторялись: " + esc(repeated.map(function (t) {
-          return t + " (" + r.repeated[t] + " " + plural(r.repeated[t], "раз", "раза", "раз") + ")";
+        html += "<p class='small muted'>" + esc(tr("page.problems.repeated")) + esc(repeated.map(function (t) {
+          return t + " (" + tr("page.problems.times", {n: r.repeated[t]}) + ")";
         }).join(", ")) + ".</p>";
       }
     }
@@ -867,7 +1045,8 @@
         return '<li class="' + (s.done ? "on" : "") + '">' + icon(s.done ? "check" : "circle") + "<span><b>" + esc(s.title) +
           "</b><small>" + esc(s.text) + "</small></span></li>";
       }).join("") + "</ol>" +
-      (g.conflict ? '<div class="remarks"><b>Что помешало</b>' + esc(g.conflict.title) + ". " + esc(g.conflict.detail) + "</div>" : "") +
+      (g.conflict ? '<div class="remarks"><b>' + esc(tr("page.build.trouble")) + '</b>' + esc(g.conflict.title) +
+       ". " + esc(g.conflict.detail) + "</div>" : "") +
       techBlock(g));
   }
 
@@ -881,34 +1060,37 @@
     // A block per team: every measure is visible at any width, where a
     // table of eight columns would hide its last three behind an edge.
     var rows = list(b.rows);
-    var measured = function (v) { return v == null ? "нет данных" : String(v); };
+    var measured = function (v) { return v == null ? tr("page.bench.no_data") : String(v); };
     var blocks = rows.length ? '<div class="records">' + rows.map(function (r) {
-      var people = r.executors == null ? "специалистов: ?"
-        : r.executors + " " + plural(Number(r.executors) || 0, "специалист", "специалиста", "специалистов");
+      var people = r.executors == null ? tr("page.bench.people_unknown")
+        : tr("page.bench.people", {n: r.executors});
       return '<div class="record ' + (r.finished ? "finished" : "unfinished") + '">' +
         '<div class="tt">' + esc(r.team) + ' <span class="muted">· ' + esc(people) + "</span> " +
         '<span class="state ' + (r.finished ? "done" : "idle") + '">' +
-        (r.finished ? "завершена" : "не завершена") + "</span></div>" +
-        "<dl><dt>Время</dt><dd>" + esc(r.finished ? fmtDur(Number(r.duration_s) || 0) : "не завершена") + "</dd>" +
-        "<dt>Затраты</dt><dd>" + esc(r.cost_complete ? moneyText(r.spent_usd) : "не определены") + "</dd>" +
-        "<dt>С первого раза</dt><dd>" + esc(r.judged ? r.first_time + " из " + r.judged : "нет проверок") + "</dd>" +
-        "<dt>Цена принятого результата</dt><dd>" +
-        esc(r.usd_per_result == null ? "не определена" : moneyText(r.usd_per_result)) + "</dd>" +
-        "<dt>Проверок</dt><dd>" + esc(measured(r.attempts)) + "</dd>" +
-        "<dt>Проблем</dt><dd>" + esc(measured(r.problems)) + "</dd>" +
-        "<dt>Конфликтов объединения</dt><dd>" + esc(measured(r.conflicts)) + "</dd></dl></div>";
+        esc(r.finished ? tr("page.bench.finished") : tr("page.bench.unfinished")) + "</span></div>" +
+        "<dl><dt>" + esc(tr("page.bench.time")) + "</dt><dd>" +
+        esc(r.finished ? fmtDur(Number(r.duration_s) || 0) : tr("page.bench.unfinished")) + "</dd>" +
+        "<dt>" + esc(tr("page.bench.spend")) + "</dt><dd>" +
+        esc(r.cost_complete ? moneyText(r.spent_usd) : tr("page.bench.spend_undefined")) + "</dd>" +
+        "<dt>" + esc(tr("page.bench.first_time")) + "</dt><dd>" +
+        esc(r.judged ? tr("page.bench.of", {n: r.first_time, m: r.judged}) : tr("page.bench.no_checks")) + "</dd>" +
+        "<dt>" + esc(tr("page.bench.per_result")) + "</dt><dd>" +
+        esc(r.usd_per_result == null ? tr("page.bench.undefined") : moneyText(r.usd_per_result)) + "</dd>" +
+        "<dt>" + esc(tr("page.bench.checks")) + "</dt><dd>" + esc(measured(r.attempts)) + "</dd>" +
+        "<dt>" + esc(tr("page.bench.problems")) + "</dt><dd>" + esc(measured(r.problems)) + "</dd>" +
+        "<dt>" + esc(tr("page.bench.conflicts")) + "</dt><dd>" + esc(measured(r.conflicts)) + "</dd></dl></div>";
     }).join("") + "</div>" : "";
     paint($("benchBody"), (b.statement ? '<p class="story-text"><b>' + esc(b.statement) + "</b></p>" :
       '<p class="story-text">' + esc(b.note || "") + "</p>") + blocks + techBlock(b));
   }
 
   /* ---- the detail sheet: a specialist or a task (spec 5.1, 8) ---- */
-  var CHECK_NAMES = ["Начата", "Передана на проверку", "Принята"];
+  var CHECK_NAMES = ["started", "submitted", "accepted"];   // keys of the checkpoints' words
   function eventList(events) {
     return events.length ? '<ol class="history">' + events.map(function (e) {
       return "<li><time>" + fmtClock(e.ts) + "</time><div><div class='tt'>" + esc(e.title) + "</div>" +
         (e.detail ? '<div class="dd">' + esc(e.detail) + "</div>" : "") + techBlock(e.tech) + "</div></li>";
-    }).join("") + "</ol>" : '<div class="empty">Событий пока не было.</div>';
+    }).join("") + "</ol>" : '<div class="empty">' + esc(tr("page.sheet.no_events")) + '</div>';
   }
   function renderSheet() {
     if (!sheetTarget || !lastSnap) return;
@@ -924,15 +1106,17 @@
       html = '<p class="does">' + esc(a.does) + "</p>" +
         '<div class="row"><span class="state ' + esc(a.kind || "idle") + '">' + icon(a.icon) + esc(a.state) + "</span>" +
         "<span>" + esc(a.state_hint) + "</span></div>" +
-        '<h3>Текущая работа</h3><p>' + esc(a.doing) + "</p>" +
-        (a.checks != null ? "<h3>Проверки</h3><p>Проверок выполнено: " + (Number(a.checks) || 0) +
-          (Number(a.completed) > 0 ? ", принято по проверке: " + (Number(a.completed) || 0) : "") +
-          "</p><p class='muted'>Результат, принятый руководителем своим решением, в счёт проверок не входит.</p>" : "") +
-        (mine.length ? "<h3>Задачи специалиста</h3><ul class='tasks'>" + mine.map(function (t) {
-          return "<li><span>" + esc(t.title) + (t.role && t.role !== a.name ? ' <span class="muted small">как ' + esc(t.role) + "</span>" : "") +
+        "<h3>" + esc(tr("page.sheet.current_work")) + "</h3><p>" + esc(a.doing) + "</p>" +
+        (a.checks != null ? "<h3>" + esc(tr("page.sheet.checks")) + "</h3><p>" +
+          esc(tr("page.sheet.checks_done", {n: Number(a.checks) || 0}) +
+              (Number(a.completed) > 0 ? tr("page.sheet.accepted", {n: Number(a.completed) || 0}) : "")) +
+          "</p><p class='muted'>" + esc(tr("page.sheet.checker_note")) + "</p>" : "") +
+        (mine.length ? "<h3>" + esc(tr("page.sheet.tasks")) + "</h3><ul class='tasks'>" + mine.map(function (t) {
+          return "<li><span>" + esc(t.title) +
+            (t.role && t.role !== a.name ? ' <span class="muted small">' + esc(tr("page.sheet.as_role")) + esc(t.role) + "</span>" : "") +
             '</span><span class="state ' + esc(t.kind) + '">' + esc(t.state) + "</span></li>";
         }).join("") + "</ul>" : "") +
-        "<h3>История работы</h3>" + eventList(history) + techBlock(a.tech);
+        "<h3>" + esc(tr("page.sheet.history")) + "</h3>" + eventList(history) + techBlock(a.tech);
     } else {
       var t = list(lastSnap.tasks).filter(function (x) { return x.id === sheetTarget.key; })[0];
       if (!t) return;
@@ -940,36 +1124,37 @@
       var owner = list(lastSnap.agents).filter(function (a) {
         return list(a.tasks).some(function (x) { return x.id === t.id; });
       })[0];
-      html = "<h3>Что нужно сделать</h3>" +
+      html = "<h3>" + esc(tr("page.task.to_do")) + "</h3>" +
         (t.description ? "<p>" + esc(t.description) + "</p>" : "") +
         '<div class="row"><span class="state ' + esc(t.kind) + '">' + icon(t.icon) + esc(t.state) + "</span>" +
         "<span>" + esc(t.state_hint) + "</span></div>" +
-        "<p>Дальше: " + esc(t.next_step) + "</p>" +
-        (list(t.expected).length ? "<p>Ожидаемый результат: " + esc(t.expected.join(", ")) + "</p>" : "") +
-        (list(t.criteria).length ? "<h4>Как проверяется</h4><ul class='plain'>" + list(t.criteria).map(function (c) {
+        "<p>" + esc(tr("page.task.next")) + esc(t.next_step) + "</p>" +
+        (list(t.expected).length ? "<p>" + esc(tr("page.task.expected")) + esc(t.expected.join(", ")) + "</p>" : "") +
+        (list(t.criteria).length ? "<h4>" + esc(tr("page.task.how_checked")) + "</h4><ul class='plain'>" + list(t.criteria).map(function (c) {
           return "<li>" + esc(c.text) + ' <span class="muted">(' + esc(c.how) + ")</span></li>";
         }).join("") + "</ul>" : "") +
-        "<h3>Кто выполняет</h3><p>" + esc(t.role) +
+        "<h3>" + esc(tr("page.task.who")) + "</h3><p>" + esc(t.role) +
         (owner ? ", " + esc(owner.state) : "") +
-        (t.worked_s == null ? "" : (t.active ? ", в работе " : ", длилась ") +
-         fmtDur(Number(t.worked_s) || 0)) + "</p>" +
-        "<h3>Что уже сделано</h3>" + track(checkpoints(t), true) +
-        '<ol class="steps">' + CHECK_NAMES.map(function (name, i) {
-          return '<li class="' + (checkpoints(t)[i] ? "on" : "") + '">' + name + "</li>";
+        (t.worked_s == null ? "" : esc(tr(t.active ? "page.task.in_work" : "page.task.lasted")) +
+         esc(fmtDur(Number(t.worked_s) || 0))) + "</p>" +
+        "<h3>" + esc(tr("page.task.done_so_far")) + "</h3>" + track(checkpoints(t), true) +
+        '<ol class="steps">' + CHECK_NAMES.map(function (key, i) {
+          return '<li class="' + (checkpoints(t)[i] ? "on" : "") + '">' + esc(tr("page.checkpoint." + key)) + "</li>";
         }).join("") + "</ol>" +
-        (list(t.changed_files).length ? "<p>Изменённые файлы: " +
+        (list(t.changed_files).length ? "<p>" + esc(tr("page.task.changed_files")) +
           esc(list(t.changed_files).join(", ")) +
-          (list(t.violations).length ? " <span class='bad-text'>(вне разрешённой зоны: " +
+          (list(t.violations).length ? " <span class='bad-text'>" + esc(tr("page.task.outside_zone")) +
             esc(list(t.violations).join(", ")) + ")</span>" : "") + "</p>" : "") +
-        (t.last_event && t.last_event.title ? "<p>Последнее обновление: " + esc(t.last_event.title) + "</p>" : "") +
-        "<h3>Проверка результата</h3>" +
+        (t.last_event && t.last_event.title ? "<p>" + esc(tr("page.task.last_update")) + esc(t.last_event.title) + "</p>" : "") +
+        "<h3>" + esc(tr("page.task.check_title")) + "</h3>" +
         (list(t.checks).length ? "<ol class='checks'>" + list(t.checks).map(function (c) {
-          var verdict = c.passed ? (c.manual ? "Принято вручную, без проверки" : "Проверка пройдена") : "Проверка не пройдена";
-          return "<li>" + icon(c.passed ? "check" : "alert") + "<div><div class='tt'>" + verdict + "</div>" +
+          var verdict = c.passed ? (c.manual ? "page.task.verdict_manual" : "page.task.verdict_passed")
+            : "page.task.verdict_failed";
+          return "<li>" + icon(c.passed ? "check" : "alert") + "<div><div class='tt'>" + esc(tr(verdict)) + "</div>" +
             (c.feedback ? '<div class="dd">' + esc(c.feedback) + "</div>" : "") + "</div></li>";
-        }).join("") + "</ol>" : '<p class="muted">Результат ещё не передавался на проверку.</p>') +
-        "<h3>Готовый результат</h3>" + resultBlock(t) +
-        "<h3>История этапа</h3><div id=\"taskHistory\">" +
+        }).join("") + "</ol>" : '<p class="muted">' + esc(tr("page.task.not_handed")) + "</p>") +
+        "<h3>" + esc(tr("page.task.result_title")) + "</h3>" + resultBlock(t) +
+        "<h3>" + esc(tr("page.task.history")) + "</h3><div id=\"taskHistory\">" +
         eventList(list(sheetTarget.history || [])) + "</div>" + techBlock(t.tech);
     }
     $("sheetTitle").textContent = title;
@@ -983,13 +1168,10 @@
   function resultBlock(t) {
     var files = list(t.result && t.result.files);
     if (!files.length) return "<p class='muted'>" + esc(
-      t.result && t.result.handed_over
-        ? "Результат передан, но файлов в нём нет: исполнитель ничего не подготовил."
-        : "Результат ещё не передавался.") + "</p>";
+      t.result && t.result.handed_over ? tr("page.result.empty") : tr("page.result.none")) + "</p>";
     var times = Number(t.result.handed_over_count) || 0;
-    return "<p>" + (t.result.ready ? "Принятая версия результата." : "Промежуточный результат, ещё не принят.") +
-      (times > 1 ? " Результат передавался " + times + " " + plural(times, "раз", "раза", "раз") +
-       ", показана последняя версия." : "") + " Файлы:</p>" +
+    return "<p>" + esc(t.result.ready ? tr("page.result.accepted") : tr("page.result.intermediate")) +
+      (times > 1 ? esc(tr("page.result.times", {n: times})) : "") + esc(tr("page.result.files")) + "</p>" +
       '<ul class="files">' + files.map(function (f) {
         var open = sheetTarget && sheetTarget.openFile === f;
         return '<li><button type="button" class="file-btn' + (open ? " on" : "") + '" data-result-file="' + esc(f) +
@@ -1004,7 +1186,7 @@
     if (!box) return;
     var key = id + "/" + file;
     if (resultCache[key]) { box.innerHTML = resultCache[key]; return; }
-    box.innerHTML = '<p class="muted">Открываю…</p>';
+    box.innerHTML = '<p class="muted">' + esc(tr("page.result.opening")) + "</p>";
     fetch(resultUrl(id, file), { credentials: "same-origin", cache: "no-store" })
       .then(function (r) {
         if (!r.ok) throw new Error("HTTP " + r.status);
@@ -1019,7 +1201,7 @@
           box.innerHTML = resultCache[key];
         }
       })
-      .catch(function () { box.innerHTML = "<p class='muted'>Не удалось открыть файл. Он мог быть перемещён или слишком велик для показа.</p>"; });
+      .catch(function () { box.innerHTML = "<p class='muted'>" + esc(tr("page.result.failed")) + "</p>"; });
   }
   $("sheetBody").addEventListener("click", function (event) {
     var button = event.target.closest ? event.target.closest("[data-result-file]") : null;
@@ -1110,7 +1292,7 @@
 
   function render(snap, knownSeq) {
     renderHeader(snap);
-    $("updatedAt").textContent = "обновлено в " + fmtClock(snap.now);
+    setUpdated(snap.now);
     renderProgress(snap.progress);
     renderNow(snap.tasks, snap.cost);
     renderTeam(snap.agents, snap.tasks);
@@ -1134,22 +1316,10 @@
      asks for a confirmation where there are consequences, and the server
      does it through the engine: the lead token is in the memory of the
      server and never in this page. ---- */
-  var SAID = {
-    pause: "Пауза поставлена: новые задачи не начинаются.",
-    resume: "Пауза снята: новые задачи запускаются.",
-    retry: "Этап возвращён в очередь.",
-    cancel: "Этап отменён.",
-    request_check: "Просьба передана руководителю команды: он проверит результат.",
-    apply: "Изменения внесены в проект."
-  };
-  var NOT_DONE = {
-    state: "Сейчас так нельзя: состояние команды изменилось. Доска обновится, и действие появится, когда оно снова будет возможно.",
-    budget: "Бюджет исчерпан: новые задачи не запускаются.",
-    forbidden: "Доска не имеет права на это действие: перезапустите её с правом управления.",
-    not_found: "Этапа больше нет в плане.",
-    origin: "Запрос пришёл не с этой страницы.",
-    usage: "Действие не выполнено: запрос составлен неправильно."
-  };
+  /* What an answer of the engine is called, by the key of the action and
+     by the kind of a refusal (page.action.said.*, page.action.not_done.*). */
+  var SAID = ["pause", "resume", "retry", "cancel", "request_check", "apply"];
+  var NOT_DONE = ["state", "budget", "forbidden", "not_found", "origin", "usage"];
   var acting = false;
   function sayAction(text, bad) {
     var box = $("actResult");
@@ -1168,7 +1338,7 @@
     if (!store.control) { paint($("actList"), ""); return; }
     var actions = list(snap.actions);
     if (!actions.length) {
-      paint($("actList"), '<p class="muted">Сейчас от вас ничего не нужно.</p>');
+      paint($("actList"), '<p class="muted">' + esc(tr("page.actions.nothing")) + "</p>");
       return;
     }
     paint($("actList"), actions.map(function (a) {
@@ -1189,31 +1359,30 @@
       var given = window.prompt(question, "");
       if (given == null || given.trim() === "") return;
       var usd = Number(String(given).replace(/\s|\$/g, "").replace(",", "."));
-      if (!(usd > 0)) { sayAction("Нужно число больше нуля, в долларах.", true); return; }
+      if (!(usd > 0)) { sayAction(tr("page.action.need_number"), true); return; }
       body.usd = usd;
     }
     var task = button.getAttribute("data-task");
     if (task) body.task = task;
     acting = true;
     button.disabled = true;
-    sayAction("Выполняю…", false);
+    sayAction(tr("page.action.doing"), false);
     fetch("/api/actions" + API, { method: "POST", credentials: "same-origin",
       headers: {"Content-Type": "application/json"}, body: JSON.stringify(body) })
       .then(answer, function () { throw {kind: "connection"}; })
       .then(function (result) {
-        var said = SAID[action] || "Готово.";
+        var said = SAID.indexOf(action) >= 0 ? tr("page.action.said." + action) : tr("page.action.said.default");
         if (action === "integrate") {
-          said = result.ok === false
-            ? "Объединить не удалось: найдено противоречие. Исходные версии на месте."
-            : result.applied === true ? "Результаты объединены и применены к проекту."
-            : "Результаты объединены и проверены. Осталось применить их к проекту.";
+          said = result.ok === false ? tr("page.action.integrate_failed")
+            : result.applied === true ? tr("page.action.integrate_applied")
+            : tr("page.action.integrated");
         }
-        if (action === "budget") said = "Бюджет изменён: " + moneyText(result.budget_usd) + ".";
+        if (action === "budget") said = tr("page.action.budget_changed", {amount: moneyText(result.budget_usd)});
         if (store.mode === "advanced" && result.error) said += " (" + result.error + ")";
         sayAction(said, false);
       }, function (err) {
-        var text = NOT_DONE[err && err.kind] ||
-          "Действие не выполнено: доска не связалась с сервером. Попробуйте ещё раз.";
+        var kind = err && err.kind;
+        var text = NOT_DONE.indexOf(kind) >= 0 ? tr("page.action.not_done." + kind) : tr("page.action.connection");
         if (store.mode === "advanced" && err && err.message) text += " (" + err.message + ")";
         sayAction(text, true);
       })
@@ -1241,7 +1410,7 @@
        show different things: the level the reader picked redraws too. */
     if (!force && known !== null && snap.last_seq === known && snap.level === shownLevel) {
       timers();
-      $("updatedAt").textContent = "обновлено в " + fmtClock(snap.now);
+      setUpdated(snap.now);
       return;
     }
     try {
@@ -1251,7 +1420,7 @@
       /* A fault of the page, not of the server: said so, and whatever
          was on screen stays there. */
       if (window.console) console.error("dashboard: could not render the snapshot", error);
-      setConn("lost", "Данные получены, но доска не смогла их показать. Обновите страницу; если это повторится, запустите доску заново командой team.py ui.");
+      setConn("lost", tr("page.conn.render_failed"));
     }
   }
 
@@ -1262,12 +1431,12 @@
          engine text goes to the console; the reader gets the next step. */
       if (window.console) console.error("dashboard:", err.message);
       lastGood = null;
-      setConn("lost", "Не удалось открыть состояние этой команды. Проверьте имя команды в адресе или запустите доску заново командой team.py ui.");
+      setConn("lost", tr("page.conn.request_failed"));
       return;
     }
     /* Keep the last known state on screen. Never pretend work is live. */
-    if (lastGood && Date.now() - lastGood < 15000) setConn("stale", "Обновление задерживается, показано последнее известное состояние");
-    else setConn("lost", "Соединение потеряно. Показано состояние на " + fmtClock(new Date(lastGood || Date.now()).toISOString()));
+    if (lastGood && Date.now() - lastGood < 15000) setConn("stale", tr("page.conn.stale"));
+    else setConn("lost", tr("page.conn.lost", {time: fmtClock(new Date(lastGood || Date.now()).toISOString())}));
   }
 
   function answer(r) {
@@ -1310,13 +1479,14 @@
         if (controlChanged) store.control = status.control;
         var changed = status.last_seq !== lastSnap.last_seq;
         if (changed || controlChanged || Date.now() - snapshotAt > RESYNC_MS) return takeSnapshot(controlChanged);
-        $("updatedAt").textContent = "обновлено в " + fmtClock(status.now);
+        setUpdated(status.now);
         timers();
       }, requestFailed);
   }
   applyPrefs();
+  applyLanguage();
   if (!TEAM) {
-    setConn("lost", "Не указана команда: откройте адрес, который напечатала команда team.py ui");
+    setConn("lost", tr("page.conn.no_team"));
     return;
   }
   load();
