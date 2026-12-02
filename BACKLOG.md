@@ -21,6 +21,13 @@
   the real font, not after 26 signs of any alphabet.
 - The header keeps one row on a desktop window in both languages, and
   two rows on a phone, with the language switch beside the name.
+- Seen on the owner's demo team, and fixed the same day: the goal of the
+  project was cut in the header (the switch had taken its room); it now
+  takes a second line. The count of what a row of the timeline does not
+  draw stood on the bars and could not be read; it stands under them.
+  The column of names is as wide as its widest whole name needs, and
+  the plot gets the rest: every name of the demo team is whole down to
+  a window of 1180px.
 - In the technical block the key of a field is Ink and its value Slate.
 
 ## Done after v2.1.0a5: the polish pass (2026-11-27)

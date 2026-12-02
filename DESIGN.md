@@ -607,10 +607,10 @@ are for containers only.
   own words ("English", "Русский"); the choice is remembered between
   visits.
 - **The header is one row on a desktop window:** when the words are
-  long (the Russian ones are wider) the goal of the project gives way
-  with an ellipsis, and a control never drops to a second row. On a
-  phone the switch stands at the right of the name, on the first of
-  the two rows.
+  long (the Russian ones are wider) the goal of the project takes a
+  second line, two at most, and is never cut; a control never drops to
+  a second row. On a phone the switch stands at the right of the name,
+  on the first of the two rows.
 - **Focus:** the focus ring, 1px from the edge.
 - **The browser's own parts follow the theme** (`color-scheme`): the
   list of a select, the clear button of a search and the scrollbars are
@@ -622,7 +622,7 @@ are for containers only.
 ### Navigation
 - **Anchors:** a row of pills (13px 500, Slate on Porcelain with a
   hairline, 6px 12px) for the main places of the page; under the
-  pointer, Ink on Mist. An anchor lands 84px from the top, under the
+  pointer, Ink on Mist. An anchor lands 100px from the top, under the
   floating header.
 - **The header:** a sticky glass pill 12px from the top with the name
   and the goal (15px 600 and 12px Slate, each cut with an ellipsis on
@@ -717,9 +717,10 @@ words at a third of their size.)
 ### Timeline
 A row per stage (46px high, the whole of it one target: an invisible
 plate answers the pointer between the letters and the bars): the title
-(12.5px 500) in a column of names as wide as the card can give, from
-172 to 256px (the plot keeps at least 280px, and the diagram needs no
-sideways scroll on a desktop window), cut where the room of the column
+(12.5px 500) in a column of names as wide as its widest whole name
+needs, from 172 to 256px (measured in the real font; the plot keeps at
+least 264px and gets the rest, and the diagram needs no sideways
+scroll on a desktop window), cut where the room of the column
 ends, by the width of the letters (a Cyrillic letter, a capital and a
 wide letter are not of one width; in the browser the name is measured
 again in the real font); where only a letter or two of the next word
@@ -731,7 +732,8 @@ wait in grey, recovery in the blue tint with a dashed blue stroke, done
 in green, stopped in red) and an 8px dot per recorded event in the
 colour of its kind, outlined in 1.5px of Porcelain. Drawn at real size;
 a narrow window scrolls it sideways. What is not drawn is said in words
-("37 more"). A plan longer than twenty stages folds like every list,
+("37 more"), under the end of the bars, where no bar covers them. A
+plan longer than twenty stages folds like every list,
 with its button under the diagram.
 
 ### Figures
