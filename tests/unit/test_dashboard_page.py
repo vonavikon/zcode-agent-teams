@@ -118,10 +118,12 @@ def acted(steps: list, snapshots: list[dict]) -> list[dict]:
     return run("actions", snapshots)["steps"]
 
 
-def run(scenario: str, snapshots: list[dict], unchosen: bool = False) -> dict:
+def run(scenario: str, snapshots: list[dict], unchosen: bool = False, **setting: str) -> dict:
     """``unchosen``: the reader never chose a language (the tests choose
-    one for every other run), so the page opens in its own."""
-    env = dict(os.environ)
+    one for every other run), so the page opens in its own. ``setting``:
+    what else the reader's browser is like before the page opens
+    (``AT_URL_LANG``: the language its address names)."""
+    env = {**os.environ, **setting}
     if unchosen:
         env.pop("AT_LANG", None)
     proc = subprocess.run(["node", str(HARNESS), str(DASH), scenario],
@@ -653,6 +655,22 @@ class TestTheLanguage:
         assert out["dom"]["feedWho"]["html"].startswith('<option value="">All specialists</option>')
         assert out["dom"]["feedTask"]["html"].startswith('<option value="">All stages</option>')
         assert not out["console"], out["console"]
+
+    def test_the_language_of_the_address_wins_and_the_switch_writes_it_there(self):
+        # A link carries its language: the page opens in the language of its
+        # address, whatever was remembered before (here English); and the
+        # switch writes the new language into the address, so a reload and
+        # a link shared on keep it.
+        out = run("language", [snapshot()], AT_LANG="en", AT_URL_LANG="ru")
+        assert out["before"]["lang"] == "ru" and out["before"]["select"] == "ru"
+        assert out["after"]["lang"] == "en" and out["address"] == "/?team=demo&lang=en"
+        assert out["prefs"]["at.lang"] == "en"
+        # Without a language in the address the remembered one stands.
+        kept = run("render", [snapshot()], AT_LANG="ru")
+        assert kept["theme"]["lang"] == "ru" and kept["select"] == "ru"
+        # A language the page does not speak is not one.
+        strange = run("render", [snapshot()], AT_LANG="en", AT_URL_LANG="fr")
+        assert strange["theme"]["lang"] == "en"
 
     def test_the_switch_fits_the_header_on_every_window(self):
         """The switch came into a header that was already full. On a desktop

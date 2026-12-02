@@ -441,9 +441,11 @@ set in the font the reader already reads.
 the word that says what it counts ("handed over for a check: 2") and
 the word takes its ending from the figure.
 
-**The Language Follows The Reader Rule.** The board opens in English; a
-field in the header switches it to Russian, remembers the choice and
-changes every word, the page's and the server's. No word of the page
+**The Language Follows The Reader Rule.** The board opens in English, or
+in the language its address names (a link carries its language); a
+field in the header switches it to Russian, remembers the choice, writes
+it into the address and changes every word, the page's and the
+server's. No word of the page
 is written in its script or its markup: all of them come from the
 dictionary, so a language is the same page with other words.
 

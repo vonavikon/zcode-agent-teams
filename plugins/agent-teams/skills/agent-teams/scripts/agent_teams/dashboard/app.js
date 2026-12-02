@@ -28,7 +28,9 @@
   }
   var store = { mode: readPref("at.mode", "simple"),
                 theme: readPref("at.theme", prefersDark ? "dark" : "light"),
-                lang: readPref("at.lang", WORDS.default),
+                // The language of the address wins over the remembered one:
+                // a link carries its language.
+                lang: params.get("lang") || readPref("at.lang", WORDS.default),
                 control: false };      // whether the owner can act (never persisted)
   if (WORDS.langs.indexOf(store.lang) < 0) store.lang = WORDS.default;
   function api() { return "?team=" + encodeURIComponent(TEAM) + "&lang=" + encodeURIComponent(store.lang); }
@@ -251,6 +253,11 @@
     if (lang === store.lang || WORDS.langs.indexOf(lang) < 0) return;
     store.lang = lang;
     writePref("at.lang", lang);
+    // The address says the language too, so a reload and a shared link keep it.
+    params.set("lang", lang);
+    if (window.history && window.history.replaceState) {
+      window.history.replaceState(null, "", location.pathname + "?" + params.toString() + location.hash);
+    }
     API = api();
     feedView.older = [];             // their titles are in the language just left
     applyLanguage();

@@ -30,6 +30,8 @@ const ids = Array.from(html.matchAll(/\bid="([^"]+)"/g), (m) => m[1]);
 const CHOSEN = process.env.AT_LANG || null;
 // AT_MODE is the display level the reader chose before (simple by default).
 const MODE = process.env.AT_MODE || null;
+// AT_URL_LANG is the language the address of the page names.
+const URL_LANG = process.env.AT_URL_LANG || null;
 const dictionary = JSON.parse(fs.readFileSync(path.join(dir, "..", "messages", "page.json"), "utf8"));
 const page = {};
 for (const [key, texts] of Object.entries(dictionary)) if (key.startsWith("page.")) page[key] = texts;
@@ -160,7 +162,9 @@ global.AT_I18N = { langs: ["en", "ru"], default: "en", messages: page };
 global.innerWidth = 1440;
 global.matchMedia = () => ({ matches: false });
 global.addEventListener = (type, fn) => { (state.listeners.window = state.listeners.window || {})[type] = fn; };
-global.location = { search: scenario === "noteam" ? "" : "?team=demo" };
+global.location = { search: scenario === "noteam" ? "" : "?team=demo" + (URL_LANG ? "&lang=" + URL_LANG : ""),
+                    pathname: "/", hash: "" };
+global.history = { replaceState: (_state, _title, url) => { state.address = url; } };
 global.localStorage = {
   getItem: (k) => (k in state.prefs ? state.prefs[k]
     : k === "at.lang" ? CHOSEN : k === "at.mode" ? MODE : null),
@@ -301,6 +305,7 @@ async function main() {
     await settle(); await settle();
     out.after = words();
     out.englishFetch = state.fetches.filter((u) => u.includes("lang=en")).at(-1);
+    out.address = state.address || null;
     out.prefs = { ...state.prefs };
     out.report = (state.attrs.reportLink || {}).href || "";
   } else if (scenario === "control") {
