@@ -25,7 +25,7 @@
   no file while the task declared `files_write`. The executor commits
   real work and submits again (the same token stays valid); if the
   stage is not needed after all, `cancel` it.
-- `No module named ...` or `command not found` in a criterion - it ran
+- `No module named ...` or `... not found` in a criterion - it ran
   with the interpreter of the engine (first on PATH, named by
   `$AGENT_TEAMS_PYTHON`). Start the engine from the environment where
   the tool is installed, or name that interpreter in the criterion:
