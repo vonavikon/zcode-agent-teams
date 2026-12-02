@@ -317,16 +317,24 @@ class TestTheEnvironmentOfACheck:
         passed = self.run("python -c \"print('No module named something')\"")
         assert passed["passed"] is True and "[agent-teams]" not in passed["output"]
 
-    def test_the_words_of_cmd_exe_are_understood_too(self):
-        # The same failure, as the shell of Windows words it.
-        raw = "'NO-SUCH-TOOL' is not recognized as an internal or external command"
-        assert "[agent-teams]" in quality._cut_with_hint(raw)
-        assert quality._cut_with_hint("assert 1 == 2") == "assert 1 == 2"
+    def test_the_words_of_every_shell_are_understood(self):
+        # The same failure, as each shell words it: dash (the sh of Ubuntu
+        # and Debian; CI found this one), cmd.exe, bash, zsh.
+        for raw in ("/bin/sh: 1: no-such-tool-zz: not found",
+                    "sh: no-such-tool-zz: not found",
+                    "'NO-SUCH-TOOL' is not recognized as an internal or external command",
+                    "/bin/sh: line 1: no-such-tool-zz: command not found",
+                    "zsh: command not found: no-such-tool-zz"):
+            assert "[agent-teams]" in quality._cut_with_hint(raw), raw
+        # A failure of the check itself is not read as a missing tool.
+        for raw in ("assert 1 == 2", "Error: file not found in the archive: notes.txt",
+                    "HTTPError: 404 Client Error: Not Found"):
+            assert quality._cut_with_hint(raw) == raw, raw
 
     def test_the_hint_survives_a_long_output(self):
         result = self.run("python -c \"print('x' * 5000); import no_such_module_zz\"")
-        assert "[agent-teams]" in result["output"]
-        assert result["output"].count("x") == 2000
+        kept, hint = result["output"].split("\n[agent-teams]")
+        assert len(kept) == 2000 and "$AGENT_TEAMS_PYTHON" in hint
 
     def test_the_integration_check_runs_in_the_same_environment(self, git_project):
         created = init_team(git_project, [checked_task("a", "exit 0")])

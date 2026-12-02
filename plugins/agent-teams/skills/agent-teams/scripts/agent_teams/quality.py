@@ -33,8 +33,14 @@ HINT_ROOM = 600
 # What a missing module or a missing tool looks like in the output of a
 # check, in the shells the engine runs under.
 _MISSING_MODULE = re.compile(r"No module named ['\"]?([\w.\-]+)")
-_MISSING_TOOL = re.compile(r"command not found|not recognized as an internal"
-                           r" or external command")
+# bash and zsh say "command not found", the sh of Ubuntu and Debian
+# (dash) says "not found", cmd.exe "is not recognized as an internal or
+# external command".
+_MISSING_TOOL = re.compile(
+    r"command not found"
+    r"|^\S+:\s+(?:\d+: )?\S+: not found"
+    r"|is not recognized as an internal or external command",
+    re.MULTILINE)
 
 
 @dataclass(frozen=True)
