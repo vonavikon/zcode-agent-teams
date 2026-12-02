@@ -331,13 +331,16 @@ main { max-width: 1180px; margin: 28px auto 0; display: grid; gap: 20px; }
 /* The tools of the feed take a row of their own under the heading, and
    the three fields share it: wrapped one by one they left orphans. */
 .feed-tools { flex: 1 1 100%; }
-.graph-tools input, .feed-tools input, .feed-tools select { font: inherit; font-size: 13px; color: var(--text); background: var(--surface-2); border: 1px solid var(--hairline); border-radius: 999px; padding: 6px 12px; min-width: 0;
+/* The language switch in the header is a field of the same family. */
+.topbar select.lang { font: inherit; font-size: 13px; color: var(--text); background: var(--surface-2); border: 1px solid var(--hairline); border-radius: 999px; padding: 6px 12px; min-width: 0;
   transition: border-color var(--t) var(--ease); }
 .graph-tools input { width: 160px; }
 .feed-tools input, .feed-tools select { flex: 1 1 150px; width: auto; }
-.graph-tools input:hover, .feed-tools input:hover, .feed-tools select:hover { border-color: var(--gray); }
+.graph-tools input:hover, .feed-tools input:hover, .feed-tools select:hover,
+.topbar select.lang:hover { border-color: var(--gray); }
 .graph-tools input::placeholder, .feed-tools input::placeholder { color: var(--text-3); opacity: 1; }
-.graph-tools input:focus-visible, .feed-tools input:focus-visible, .feed-tools select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.graph-tools input:focus-visible, .feed-tools input:focus-visible, .feed-tools select:focus-visible,
+.topbar select.lang:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .graph-tools .spacer { flex: 1; }
 .chips { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--hairline); flex-wrap: wrap; max-width: 100%; }
 .chip { border: 0; background: transparent; padding: 5px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 500; color: var(--text-2); cursor: pointer; white-space: nowrap; transition: background-color var(--t) var(--ease), color var(--t) var(--ease), transform var(--t) var(--ease); }

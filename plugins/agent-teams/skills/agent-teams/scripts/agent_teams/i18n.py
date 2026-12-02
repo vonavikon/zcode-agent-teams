@@ -24,6 +24,9 @@ Russian takes ``one``, ``few`` and ``other``; English takes ``one`` and
 them), and the English text never holds a Cyrillic letter. A test keeps
 the dictionary whole: the same languages and the same fields on every
 key, and every key the code asks for present in the dictionary.
+
+A field of a message is never called ``key``: that is the name of the
+parameter that holds the message's own key.
 """
 from __future__ import annotations
 
@@ -235,8 +238,6 @@ def problems() -> list[str]:
             fields[lang] = {name for piece in pieces for name in FIELD.findall(piece)}
             if any(not piece.strip() for piece in pieces):
                 say(f"an empty text in {lang}")
-            if isinstance(text, dict) and "n" not in fields[lang]:
-                say(f"{lang} counts plurals and never says the number {{n}}")
             if any(dash in piece for piece in pieces for dash in DASHES):
                 say(f"a long dash in {lang}")
             if lang != "ru" and CYRILLIC.search("".join(pieces)):

@@ -103,8 +103,9 @@ class TestThePageCannotReachAnotherOrigin:
 
     def test_the_page_has_no_inline_script_style_or_handler(self):
         html = (PAGE / "index.html").read_text(encoding="utf-8")
+        # The words of the page (its dictionary), then the page itself.
         scripts = re.findall(r"<script\b[^>]*>", html)
-        assert scripts == ['<script src="/static/app.js">']
+        assert scripts == ['<script src="/static/i18n.js">', '<script src="/static/app.js">']
         assert not re.search(r"\sstyle\s*=", html)
         assert not re.search(r"\son[a-z]+\s*=", html)
         # The only http:// left is the XML namespace inside the favicon.
@@ -289,7 +290,7 @@ class TestTheAnswers:
 
     def test_the_words_of_the_page_come_out_of_the_one_dictionary(self, board):
         status, headers, data = call(board["port"], "GET", "/static/i18n.js")
-        assert status == 200 and headers["content-type"].startswith("application/javascript")
+        assert status == 200 and headers["content-type"] == "text/javascript; charset=utf-8"
         assert "default-src 'self'" in headers["content-security-policy"]
         text = data.decode("utf-8")
         assert text.startswith("window.AT_I18N = ") and text.rstrip().endswith(";")

@@ -1,54 +1,61 @@
 <!doctype html>
-<html lang="ru" data-theme="light">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='%23007AFF'/%3E%3C/svg%3E">
-<title>Моя AI-команда</title>
+<title>My AI team</title>
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
+<!-- The words of the page are messages of its dictionary (page.*): each
+     text here is the English one, and data-i18n names its key, so the page
+     in another language is the same page with other words. -->
 <header class="topbar">
   <div class="title">
-    <b id="projectName">AI-команда</b>
-    <span id="projectGoal">загрузка</span>
+    <b id="projectName" data-i18n="page.project.fallback">AI team</b>
+    <span id="projectGoal"></span>
   </div>
-  <span class="pill" id="runState"><span class="dot idle" id="runDot"></span><span id="runStateText">нет данных</span></span>
+  <span class="pill" id="runState"><span class="dot idle" id="runDot"></span><span id="runStateText" data-i18n="page.run.no_data">no data</span></span>
   <span class="pill muted hidden" id="startedAt"></span>
   <span class="pill muted hidden" id="elapsed"></span>
   <span class="spacer"></span>
-  <div class="seg" role="group" aria-label="Режим отображения">
-    <button type="button" id="modeSimple" aria-pressed="true">Простой</button>
-    <button type="button" id="modeAdvanced" aria-pressed="false">Технический</button>
+  <div class="seg" role="group" aria-label="Display level" data-i18n-aria-label="page.mode.label">
+    <button type="button" id="modeSimple" aria-pressed="true" data-i18n="page.mode.simple">Simple</button>
+    <button type="button" id="modeAdvanced" aria-pressed="false" data-i18n="page.mode.advanced">Technical</button>
   </div>
-  <button type="button" class="iconbtn" id="themeBtn" aria-label="Переключить тему">
+  <select id="langSelect" class="lang" aria-label="Language" data-i18n-aria-label="page.lang.label">
+    <option value="en">English</option>
+    <option value="ru">Русский</option>
+  </select>
+  <button type="button" class="iconbtn" id="themeBtn" aria-label="Switch the theme" data-i18n-aria-label="page.theme.label">
     <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
   </button>
 </header>
 
 <main>
-  <nav class="anchors" aria-label="Разделы">
-    <a href="#progressH">Обзор</a>
-    <a href="#teamH">Специалисты</a>
-    <a href="#graphH">Схема</a>
-    <a href="#planH">План</a>
-    <a href="#timeH">Время</a>
-    <a href="#qualityH">Качество</a>
-    <a href="#moneyH">Расходы</a>
-    <a href="#attH">Что нужно от вас</a>
-    <a href="#feedH">Активность</a>
+  <nav class="anchors" aria-label="Sections" data-i18n-aria-label="page.nav.label">
+    <a href="#progressH" data-i18n="page.nav.overview">Overview</a>
+    <a href="#teamH" data-i18n="page.nav.specialists">Specialists</a>
+    <a href="#graphH" data-i18n="page.nav.plan_map">Plan map</a>
+    <a href="#planH" data-i18n="page.nav.plan">Work plan</a>
+    <a href="#timeH" data-i18n="page.nav.time">Time</a>
+    <a href="#qualityH" data-i18n="page.nav.quality">Quality</a>
+    <a href="#moneyH" data-i18n="page.nav.spend">Spend</a>
+    <a href="#attH" data-i18n="page.nav.attention">Needs your attention</a>
+    <a href="#feedH" data-i18n="page.nav.activity">Activity</a>
   </nav>
 
   <section class="card" aria-labelledby="progressH">
     <div class="core">
-      <div class="cardhead"><h2 id="progressH">Общий прогресс</h2><span class="small muted" id="updatedAt"></span></div>
+      <div class="cardhead"><h2 id="progressH" data-i18n="page.card.progress">Overall progress</h2><span class="small muted" id="updatedAt"></span></div>
       <div class="progress">
-        <div class="ring" role="img" id="ringImg" aria-label="Выполнено 0 процентов">
+        <div class="ring" role="img" id="ringImg">
           <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="track" cx="60" cy="60" r="52"/><circle class="bar" id="ringBar" cx="60" cy="60" r="52"/></svg>
-          <div class="num"><b id="ringPct">0%</b><span>выполнено</span></div>
+          <div class="num"><b id="ringPct">0%</b><span data-i18n="page.progress.done_word">done</span></div>
         </div>
         <div class="story">
-          <div class="big" id="storyLine">Загрузка</div>
+          <div class="big" id="storyLine" data-i18n="page.loading">Loading</div>
           <div class="counters" id="counters"></div>
         </div>
       </div>
@@ -57,23 +64,23 @@
 
   <section class="card" id="graphCard" aria-labelledby="graphH">
     <div class="core">
-      <div class="cardhead"><h2 id="graphH">Схема плана</h2><span class="small muted">линия ведёт от результата к этапу, которому он нужен; колесо масштабирует, перетаскивание двигает</span></div>
+      <div class="cardhead"><h2 id="graphH" data-i18n="page.card.plan_map">Plan map</h2><span class="small muted" data-i18n="page.card.plan_map_hint">the line leads from a result to the stage that needs it; the wheel zooms, dragging moves</span></div>
         <div class="graph-tools">
-          <input type="search" id="graphSearch" placeholder="Найти этап" aria-label="Поиск этапа" autocomplete="off">
-          <div class="chips" role="group" aria-label="Показать на схеме">
-            <button type="button" class="chip on" data-plan-filter="all" aria-pressed="true">Все</button>
-            <button type="button" class="chip" data-plan-filter="open" aria-pressed="false">Кроме завершённых</button>
-            <button type="button" class="chip" data-plan-filter="problem" aria-pressed="false">Только проблемы</button>
+          <input type="search" id="graphSearch" placeholder="Find a stage" aria-label="Find a stage" data-i18n-placeholder="page.graph.search" data-i18n-aria-label="page.graph.search" autocomplete="off">
+          <div class="chips" role="group" aria-label="Show on the map" data-i18n-aria-label="page.graph.filters_label">
+            <button type="button" class="chip on" data-plan-filter="all" aria-pressed="true" data-i18n="page.graph.filter.all">All</button>
+            <button type="button" class="chip" data-plan-filter="open" aria-pressed="false" data-i18n="page.graph.filter.open">Not finished</button>
+            <button type="button" class="chip" data-plan-filter="problem" aria-pressed="false" data-i18n="page.graph.filter.problem">Problems only</button>
           </div>
           <span class="spacer"></span>
-          <button type="button" class="iconbtn small" id="graphZoomOut" aria-label="Уменьшить схему">
+          <button type="button" class="iconbtn small" id="graphZoomOut" aria-label="Zoom out" data-i18n-aria-label="page.graph.zoom_out">
             <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
-          <button type="button" class="iconbtn small" id="graphZoomIn" aria-label="Увеличить схему">
+          <button type="button" class="iconbtn small" id="graphZoomIn" aria-label="Zoom in" data-i18n-aria-label="page.graph.zoom_in">
             <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-          <button type="button" class="iconbtn small" id="graphReset" aria-label="Показать схему целиком">
+          <button type="button" class="iconbtn small" id="graphReset" aria-label="Show the whole map" data-i18n-aria-label="page.graph.reset">
             <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg></button>
         </div>
-        <div class="graph-wrap" id="graphWrap"><svg class="graph" id="graph" role="img" aria-label="Схема плана: этапы слева направо"></svg></div>
+        <div class="graph-wrap" id="graphWrap"><svg class="graph" id="graph" role="img" aria-label="Plan map: stages left to right" data-i18n-aria-label="page.graph.aria"></svg></div>
     </div>
   </section>
 
@@ -81,97 +88,97 @@
     <div class="col" id="colA">
 <section class="card" id="nowCard" aria-labelledby="nowH">
       <div class="core">
-        <div class="cardhead"><h2 id="nowH">Что происходит сейчас</h2></div>
+        <div class="cardhead"><h2 id="nowH" data-i18n="page.card.now">What is happening now</h2></div>
         <div class="now-list" id="nowList"><div class="skeleton" aria-hidden="true"><i></i><i></i></div></div>
       </div>
     </section>
 <section class="card" id="teamCard" aria-labelledby="teamH">
       <div class="core">
-        <div class="cardhead"><h2 id="teamH">Специалисты</h2><span class="small muted">нажмите на карточку, чтобы увидеть историю работы</span></div>
+        <div class="cardhead"><h2 id="teamH" data-i18n="page.card.team">Specialists</h2><span class="small muted" data-i18n="page.card.team_hint">click a card to see its work history</span></div>
         <div class="team-list" id="teamList"><div class="skeleton" aria-hidden="true"><i class="tall"></i><i class="tall"></i></div></div>
       </div>
     </section>
 <section class="card" id="planCard" aria-labelledby="planH">
       <div class="core">
-        <div class="cardhead"><h2 id="planH">План работы</h2><span class="small muted">нажмите на этап, чтобы увидеть подробности</span></div>
+        <div class="cardhead"><h2 id="planH" data-i18n="page.card.plan">Work plan</h2><span class="small muted" data-i18n="page.card.plan_hint">click a stage to see its details</span></div>
         <div class="plan" id="planList"><div class="skeleton" aria-hidden="true"><i></i><i></i><i></i></div></div>
       </div>
     </section>
 <section class="card" id="qualityCard" aria-labelledby="qualityH">
       <div class="core">
-        <div class="cardhead"><h2 id="qualityH">Качество результатов</h2><span class="small muted">насколько результатам можно доверять</span></div>
+        <div class="cardhead"><h2 id="qualityH" data-i18n="page.card.quality">Quality of the results</h2><span class="small muted" data-i18n="page.card.quality_hint">how far the results can be trusted</span></div>
         <div id="qualityBody"><div class="skeleton" aria-hidden="true"><i class="line"></i><i class="line"></i><i class="tall"></i></div></div>
       </div>
     </section>
 <section class="card" id="moneyCard" aria-labelledby="moneyH">
       <div class="core">
-        <div class="cardhead"><h2 id="moneyH">Расходы и бюджет</h2><span class="small muted">в долларах, по цене моделей на момент работы</span></div>
+        <div class="cardhead"><h2 id="moneyH" data-i18n="page.card.money">Spend and budget</h2><span class="small muted" data-i18n="page.card.money_hint">in US dollars, at the price of the models at the time of the work</span></div>
         <div id="moneyBody"><div class="skeleton" aria-hidden="true"><i class="line"></i><i class="line"></i><i class="tall"></i></div></div>
       </div>
     </section>
 <section class="card" id="problemCard" aria-labelledby="problemH">
       <div class="core">
-        <div class="cardhead"><h2 id="problemH">Проблемы и восстановление</h2><span class="small muted">что шло не так и чем закончилось</span></div>
+        <div class="cardhead"><h2 id="problemH" data-i18n="page.card.problems">Problems and recovery</h2><span class="small muted" data-i18n="page.card.problems_hint">what went wrong and how it ended</span></div>
         <div id="problemBody"><div class="skeleton" aria-hidden="true"><i class="line"></i><i class="tall"></i><i class="tall"></i></div></div>
       </div>
     </section>
 <section class="card" id="buildCard" aria-labelledby="buildH">
       <div class="core">
-        <div class="cardhead"><h2 id="buildH">Сборка результата</h2><span class="small muted">как отдельные части становятся общим результатом</span></div>
+        <div class="cardhead"><h2 id="buildH" data-i18n="page.card.build">Assembling the result</h2><span class="small muted" data-i18n="page.card.build_hint">how the separate parts become one result</span></div>
         <div id="buildBody"><div class="skeleton" aria-hidden="true"><i class="line"></i><i></i><i></i><i></i></div></div>
       </div>
     </section>
 <section class="card hidden" id="benchCard" aria-labelledby="benchH">
       <div class="core">
-        <div class="cardhead"><h2 id="benchH">Сравнение команд</h2><span class="small muted">только команды с одним и тем же набором задач</span></div>
+        <div class="cardhead"><h2 id="benchH" data-i18n="page.card.bench">Team comparison</h2><span class="small muted" data-i18n="page.card.bench_hint">only teams with one and the same set of stages</span></div>
         <div id="benchBody"></div>
       </div>
     </section>
 <section class="card" id="timeCard" aria-labelledby="timeH">
       <div class="core">
-        <div class="cardhead"><h2 id="timeH">Как шло время</h2><span class="small muted">по настоящим событиям журнала</span></div>
+        <div class="cardhead"><h2 id="timeH" data-i18n="page.card.time">How time was spent</h2><span class="small muted" data-i18n="page.card.time_hint">from the real events of the journal</span></div>
         <div class="legend" id="timeLegend"></div>
-        <div class="timeline-wrap"><svg class="timeline" id="timeline" role="img" aria-label="Лента времени работы команды"></svg></div>
+        <div class="timeline-wrap"><svg class="timeline" id="timeline" role="img" aria-label="Timeline of the team's work" data-i18n-aria-label="page.timeline.aria"></svg></div>
       </div>
     </section>
     </div>
     <div class="col" id="colB">
 <section class="card hidden" id="actCard" aria-labelledby="actH">
       <div class="core">
-        <div class="cardhead"><h2 id="actH">Что можно сделать</h2><span class="small muted">действие выполняет движок, после вашего подтверждения</span></div>
-        <p class="report-line"><a class="action" id="reportLink" href="/api/report" download>Скачать отчёт о работе команды</a> <span class="small muted">одним файлом, для руководителя; открывается без интернета</span></p>
+        <div class="cardhead"><h2 id="actH" data-i18n="page.card.actions">What you can do</h2><span class="small muted" data-i18n="page.card.actions_hint">the engine does the action, after your confirmation</span></div>
+        <p class="report-line"><a class="action" id="reportLink" href="/api/report" download data-i18n="page.actions.report">Download the report of the team's work</a> <span class="small muted" data-i18n="page.actions.report_hint">as one file, for a manager; opens without the internet</span></p>
         <div class="actions" id="actList"></div>
         <p class="action-result" id="actResult" role="status" aria-live="polite"></p>
       </div>
     </section>
 <section class="card" id="attCard" aria-labelledby="attH">
       <div class="core">
-        <div class="cardhead"><h2 id="attH">Нужно ваше внимание</h2><span class="pill" id="attCount">0</span></div>
+        <div class="cardhead"><h2 id="attH" data-i18n="page.card.attention">Needs your attention</h2><span class="pill" id="attCount">0</span></div>
         <div class="attention-list" id="attList"><div class="skeleton" aria-hidden="true"><i class="tall"></i></div></div>
       </div>
     </section>
 <section class="card" id="feedCard" aria-labelledby="feedH">
       <div class="core">
         <div class="cardhead">
-          <h2 id="feedH">Активность команды</h2>
+          <h2 id="feedH" data-i18n="page.card.feed">Team activity</h2>
           <div class="feed-tools">
-            <input type="search" id="feedSearch" placeholder="Поиск по событиям" aria-label="Поиск по событиям" autocomplete="off">
-            <select id="feedWho" aria-label="Специалист"><option value="">Все специалисты</option></select>
-            <select id="feedTask" aria-label="Этап"><option value="">Все этапы</option></select>
-            <div class="chips" role="group" aria-label="Тип событий">
-              <button type="button" class="chip on" data-feed-kind="all" aria-pressed="true">Все</button>
-              <button type="button" class="chip" data-feed-kind="busy" aria-pressed="false">Работа</button>
-              <button type="button" class="chip" data-feed-kind="problem" aria-pressed="false">Проблемы</button>
-              <button type="button" class="chip" data-feed-kind="done" aria-pressed="false">Готово</button>
-              <button type="button" class="chip" data-feed-kind="manual" aria-pressed="false">Решения</button>
+            <input type="search" id="feedSearch" placeholder="Search the events" aria-label="Search the events" data-i18n-placeholder="page.feed.search" data-i18n-aria-label="page.feed.search" autocomplete="off">
+            <select id="feedWho" aria-label="Specialist" data-i18n-aria-label="page.feed.who_label"><option value="">All specialists</option></select>
+            <select id="feedTask" aria-label="Stage" data-i18n-aria-label="page.feed.task_label"><option value="">All stages</option></select>
+            <div class="chips" role="group" aria-label="Type of events" data-i18n-aria-label="page.feed.kinds_label">
+              <button type="button" class="chip on" data-feed-kind="all" aria-pressed="true" data-i18n="page.feed.kind.all">All</button>
+              <button type="button" class="chip" data-feed-kind="busy" aria-pressed="false" data-i18n="page.feed.kind.busy">Work</button>
+              <button type="button" class="chip" data-feed-kind="problem" aria-pressed="false" data-i18n="page.feed.kind.problem">Problems</button>
+              <button type="button" class="chip" data-feed-kind="done" aria-pressed="false" data-i18n="page.feed.kind.done">Done</button>
+              <button type="button" class="chip" data-feed-kind="manual" aria-pressed="false" data-i18n="page.feed.kind.manual">Decisions</button>
             </div>
             <div class="toggles">
-              <button type="button" class="chip" id="feedHour" aria-pressed="false">За последний час</button>
-              <button type="button" class="chip" id="feedPause" aria-pressed="false">Пауза</button>
+              <button type="button" class="chip" id="feedHour" aria-pressed="false" data-i18n="page.feed.hour">Last hour</button>
+              <button type="button" class="chip" id="feedPause" aria-pressed="false" data-i18n="page.feed.pause">Pause</button>
             </div>
           </div>
         </div>
-        <button type="button" class="older hidden" id="feedOlder">Показать раньше</button>
+        <button type="button" class="older hidden" id="feedOlder" data-i18n="page.feed.older">Show earlier</button>
         <div class="feed" id="feed"><div class="skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i></div></div>
       </div>
     </section>
@@ -182,16 +189,17 @@
 <dialog class="sheet" id="sheet" aria-labelledby="sheetTitle">
   <div class="sheet-head">
     <h2 id="sheetTitle"></h2>
-    <button type="button" class="iconbtn" id="sheetClose" aria-label="Закрыть">
+    <button type="button" class="iconbtn" id="sheetClose" aria-label="Close" data-i18n-aria-label="page.sheet.close">
       <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
     </button>
   </div>
   <div class="sheet-body" id="sheetBody"></div>
 </dialog>
 
-<noscript><p>Для работы доски нужен включённый JavaScript.</p></noscript>
+<noscript><p>The board needs JavaScript switched on to work. Для работы доски нужен включённый JavaScript.</p></noscript>
 <div class="conn" id="conn" role="status"></div>
 
+<script src="/static/i18n.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

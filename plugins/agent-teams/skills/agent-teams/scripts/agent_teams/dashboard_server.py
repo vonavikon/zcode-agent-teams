@@ -152,7 +152,7 @@ class _Handler(BaseHTTPRequestHandler):
         payload = {"langs": i18n.LANGS, "default": i18n.DEFAULT_LANG,
                    "messages": i18n.catalog("page")}
         body = ("window.AT_I18N = " + json.dumps(payload, ensure_ascii=False) + ";\n").encode("utf-8")
-        self._send(HTTPStatus.OK, body, "application/javascript; charset=utf-8")
+        self._send(HTTPStatus.OK, body, "text/javascript; charset=utf-8")
 
     def _host_allowed(self) -> bool:
         """A loopback server answers only to a loopback name.

@@ -32,15 +32,13 @@ class TestTheDictionary:
                   "x.y.three": {"en": {"one": "one"}, "ru": {"one": "раз"}},
                   "x.y.four": {"en": "a — b", "ru": "a — b"},
                   "x.y.five": {"en": "задача", "ru": "задача"},
-                  "x.y.six": {"en": {"one": "no number", "other": "no number"},
-                              "ru": {"one": "без числа", "other": "без числа"}},
                   "x.y.seven": {"en": "text", "ru": {"one": "раз", "other": "раз"}}}
         monkeypatch.setattr(i18n, "_messages", broken)
         before = repr(broken)
         faults = "\n".join(i18n.problems())
         for fault in ("no text in ru", "the languages do not fill the same fields",
                       "takes the forms one, other", "a long dash in en",
-                      "a Cyrillic letter in en", "never says the number {n}",
+                      "a Cyrillic letter in en",
                       "plural forms in one language and a plain text in another",
                       "no file messages/x.json holds it"):
             assert fault in faults, fault

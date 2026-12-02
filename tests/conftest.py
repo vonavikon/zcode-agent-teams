@@ -13,6 +13,7 @@ language of the product): a test that goes through the command line asks
 from __future__ import annotations
 
 import multiprocessing as mp
+import os
 from pathlib import Path
 
 import pytest
@@ -21,10 +22,16 @@ from agent_teams import i18n
 
 
 @pytest.fixture(autouse=True)
-def _the_russian_words(request):
+def _the_russian_words(request, monkeypatch):
+    """Every test runs in Russian, the reference wording; a test marked
+    ``english`` runs in the language of the product. The page of the board
+    is drawn by a Node process of its own: it learns the language of the
+    test from the environment."""
     if request.node.get_closest_marker("english") is not None:
+        monkeypatch.setenv("AT_LANG", "en")
         yield
         return
+    monkeypatch.setenv("AT_LANG", "ru")
     with i18n.use("ru"):
         yield
 

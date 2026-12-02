@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import html as html_module
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -35,6 +36,7 @@ EVIL_ESCAPED = html_module.escape(EVIL, quote=True).replace("&#x27;", "&#39;")
 
 def task(task_id="a", **fields) -> dict:
     base = {"id": task_id, "title": "Собрать отчёт", "state": "В работе",
+            "state_key": "in_progress",
             "state_hint": "исполнитель занимается задачей", "kind": "busy",
             "icon": "progress", "role": "AI-аналитик", "attempt": 1,
             "failed_checks": 0, "needs_attention": False, "active": True,
@@ -116,10 +118,15 @@ def acted(steps: list, snapshots: list[dict]) -> list[dict]:
     return run("actions", snapshots)["steps"]
 
 
-def run(scenario: str, snapshots: list[dict]) -> dict:
+def run(scenario: str, snapshots: list[dict], unchosen: bool = False) -> dict:
+    """``unchosen``: the reader never chose a language (the tests choose
+    one for every other run), so the page opens in its own."""
+    env = dict(os.environ)
+    if unchosen:
+        env.pop("AT_LANG", None)
     proc = subprocess.run(["node", str(HARNESS), str(DASH), scenario],
                           input=json.dumps(snapshots), capture_output=True,
-                          text=True, encoding="utf-8", timeout=60)
+                          text=True, encoding="utf-8", timeout=60, env=env)
     assert proc.returncode in (0, 2), proc.stderr
     out = json.loads(proc.stdout)
     assert "crashed" not in out, out.get("crashed")
@@ -468,7 +475,7 @@ class TestTheDetailSheet:
         assert "Проверка не пройдена" in body and "нет оценок" in body
         assert "Принято вручную, без проверки" in body and "Проверка пройдена" not in body
         # The history of the task is asked for separately, by its id.
-        assert got["lastFetch"].endswith("/api/tasks/a?team=demo&level=simple")
+        assert got["lastFetch"].endswith("/api/tasks/a?team=demo&lang=ru&level=simple")
         assert "Передал результат на проверку" in body
         assert "Проверка не пройдена, результат отправлен на доработку" not in body
 
@@ -526,8 +533,8 @@ class TestSwitches:
 
     def test_the_theme_is_remembered(self):
         out = run("modes", [snapshot(), snapshot(), snapshot(), snapshot()])
-        assert out["themeAfterClick"] == {"data-theme": "dark"}
-        assert out["themeAfterSecondClick"] == {"data-theme": "light"}
+        assert out["themeAfterClick"] == {"data-theme": "dark", "lang": "ru"}
+        assert out["themeAfterSecondClick"] == {"data-theme": "light", "lang": "ru"}
 
     def test_the_cards_follow_the_width_of_the_window(self):
         out = run("resize", [snapshot()])
@@ -574,6 +581,95 @@ def place(step: dict) -> tuple[float, float, float]:
     x, y, k = re.fullmatch(r"translate\(([-\d.e]+) ([-\d.e]+)\) scale\(([\d.e]+)\)",
                            step["transform"]).groups()
     return float(x), float(y), float(k)
+
+
+class TestTheLanguage:
+    def test_the_reader_switches_the_language_and_the_page_follows(self):
+        # The page starts in the language the reader chose before (here the
+        # one of the tests); the switch is remembered, every request that
+        # follows names the new language, and the words of the page follow.
+        out = run("language", [snapshot()])
+        assert out["before"]["lang"] == "ru" and out["before"]["select"] == "ru"
+        assert "Завершено" in out["before"]["counters"]
+        assert out["after"]["lang"] == "en" and out["after"]["select"] == "en"
+        assert out["englishFetch"].endswith("/api/snapshot?team=demo&lang=en&level=simple")
+        assert out["report"] == "/api/report?team=demo&lang=en"
+        assert out["prefs"]["at.lang"] == "en"
+        # The page's own words are English now. The words of the data are
+        # the server's: here the fake server answers with the same fixture.
+        assert "Done" in out["after"]["counters"] and "In progress" in out["after"]["counters"]
+        # The list of specialists is data; its first option is the page's word.
+        assert out["after"]["who"].startswith('<option value="">All specialists</option>')
+
+    def test_the_page_holds_no_word_of_the_product_outside_its_dictionary(self):
+        """Every text of the markup names its message, every message the
+        script asks for exists, every message of the page's dictionary is
+        used, and neither the markup nor the script holds a word of its
+        own. The two exceptions in the markup are the sentence for a reader
+        without JavaScript, which the page cannot translate, and the name
+        a language gives itself."""
+        page = (DASH / "index.html").read_text(encoding="utf-8")
+        source = (DASH / "app.js").read_text(encoding="utf-8")
+        dictionary = json.loads((DASH.parent / "messages" / "page.json").read_text(encoding="utf-8"))
+        marked = set(re.findall(r'data-i18n(?:-aria-label|-placeholder)?="([^"]+)"', page))
+        # Every string of the script that names a message, however it is asked for.
+        asked = set(re.findall(r'"(page\.[a-z0-9_.]+)"', source))
+        families = {name for name in asked if name.endswith(".")}
+        plain = asked - families
+        assert marked <= set(dictionary), sorted(marked - set(dictionary))
+        assert plain <= set(dictionary), sorted(plain - set(dictionary))
+        used = marked | plain | {key for key in dictionary
+                                 if any(key.startswith(family) for family in families)}
+        assert set(dictionary) <= used, sorted(set(dictionary) - used)
+        # No word of the product in the script, and none in the markup
+        # beyond its two exceptions.
+        assert not re.search("[\u0400-\u04ff]", source)
+        exceptions = ("Для работы доски нужен включённый JavaScript.", "Русский")
+        rest = page
+        for word in exceptions:
+            assert word in rest, word
+            rest = rest.replace(word, "")
+        assert not re.search("[\u0400-\u04ff]", rest)
+
+    def test_a_reader_who_chose_nothing_gets_english(self):
+        # English is the language of the product; the page opens in it
+        # before anything is chosen, names it in every request and in the
+        # document, and its own words are English (the data is the
+        # server's, here the fixture of the tests).
+        out = run("render", [snapshot()], unchosen=True)
+        assert out["theme"]["lang"] == "en" and out["select"] == "en"
+        assert out["fetches"] and all("lang=en" in url for url in out["fetches"])
+        counters = out["dom"]["counters"]["html"]
+        assert "Done <b>0</b> of 1" in counters and "In progress <b>1</b>" in counters
+        waiting = run("render", [snapshot(progress={**snapshot()["progress"], "needs_attention": 1})],
+                      unchosen=True)
+        assert "Needs attention <b>1</b>" in waiting["dom"]["counters"]["html"]
+        assert waiting["dom"]["storyLine"]["text"] == "Still in work: 1 stage, and it waits for your decision."
+        assert "Nothing needs your decision. The team is managing on its own." in out["dom"]["attList"]["html"]
+        assert out["dom"]["feedWho"]["html"].startswith('<option value="">All specialists</option>')
+        assert out["dom"]["feedTask"]["html"].startswith('<option value="">All stages</option>')
+        assert not out["console"], out["console"]
+
+    def test_the_english_words_of_the_markup_are_the_ones_of_the_dictionary(self):
+        """The markup carries the English text of every message it names:
+        the first paint, and a reader without JavaScript, see the same
+        words the script writes once it runs."""
+        page = (DASH / "index.html").read_text(encoding="utf-8")
+        dictionary = json.loads((DASH.parent / "messages" / "page.json").read_text(encoding="utf-8"))
+        assert '<html lang="en"' in page and '<title>My AI team</title>' in page
+        named = 0
+        for tag in re.findall(r"<[^>]+>", page):
+            attributes = dict(re.findall(r'([a-z0-9-]+)="([^"]*)"', tag))
+            for kind, attribute in (("data-i18n-aria-label", "aria-label"),
+                                    ("data-i18n-placeholder", "placeholder")):
+                if kind in attributes:
+                    assert attributes[attribute] == dictionary[attributes[kind]]["en"], tag
+                    named += 1
+        for key, text in re.findall(r'data-i18n="([^"]+)"[^>]*>([^<]*)<', page):
+            assert text == dictionary[key]["en"], key
+            named += 1
+        # Every place that names a message was looked at.
+        assert named == len(re.findall(r"data-i18n(?:-aria-label|-placeholder)?=", page))
 
 
 class TestThePlanGraph:
@@ -824,14 +920,14 @@ class TestTheResultOfATask:
         assert "Принятая версия результата. Файлы:" in steps[1]["sheet"]
         assert steps[1]["sheet"].count('class="file-btn') == 3
         assert EVIL_ESCAPED in steps[1]["sheet"] and EVIL not in steps[1]["sheet"]
-        assert steps[2]["fetches"][-1] == "/api/results/a/out/report.md?team=demo"
+        assert steps[2]["fetches"][-1] == "/api/results/a/out/report.md?team=demo&lang=ru"
         assert "# Отчёт" in steps[2]["result"] and EVIL_ESCAPED in steps[2]["result"]
         assert 'class="file-btn on" data-result-file="out/report.md"' in steps[2]["sheet"]
 
     def test_a_picture_opens_as_a_picture(self):
         steps = acted([["sheet", "a"], ["file", "out/chart.png"]],
                       [self.with_result(), self.with_result(), self.with_result()])
-        assert '<img class="result-img" src="/api/results/a/out/chart.png?team=demo"' in steps[2]["result"]
+        assert '<img class="result-img" src="/api/results/a/out/chart.png?team=demo&amp;lang=ru"' in steps[2]["result"]
 
 
     def test_pressing_again_closes_and_a_file_that_cannot_be_shown_is_said_so(self):
@@ -1166,7 +1262,7 @@ class TestTheActionsCard:
         """What the page showed at the start and after each press of a
         button (the other steps only set the answers up)."""
         snap = snapshot(actions=self.ACTIONS if actions is None else actions, control=True,
-                        run={"state": "Пауза", "hint": "новые задачи не запускаются"})
+                        run={"state": "Пауза", "hint": "новые задачи не запускаются", "kind": "attention"})
         snap["_control"] = steps
         out = run("control", [snap])["steps"]
         return {"start": out[0], "presses": [step for step in out[1:] if step["name"].startswith("press")]}
@@ -1175,7 +1271,7 @@ class TestTheActionsCard:
         # A read-only board still offers the report: it needs no authority.
         plain = run("control", [snapshot(actions=self.ACTIONS)])["steps"][0]
         assert plain["hidden"] is False and plain["buttons"] == ""
-        assert plain["report"] == "/api/report?team=demo"
+        assert plain["report"] == "/api/report?team=demo&lang=ru"
         controlled = self.run_control([])["start"]
         assert controlled["hidden"] is False and controlled["buttons"].count("<button") == 5
         # Red where there is something to agree to first; plain otherwise.

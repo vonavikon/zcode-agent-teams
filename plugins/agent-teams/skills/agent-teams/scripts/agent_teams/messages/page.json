@@ -1,0 +1,1329 @@
+{
+  "page.title": {
+    "en": "My AI team",
+    "ru": "Моя AI-команда"
+  },
+  "page.project.fallback": {
+    "en": "AI team",
+    "ru": "AI-команда"
+  },
+  "page.mode.simple": {
+    "en": "Simple",
+    "ru": "Простой"
+  },
+  "page.mode.advanced": {
+    "en": "Technical",
+    "ru": "Технический"
+  },
+  "page.mode.label": {
+    "en": "Display level",
+    "ru": "Режим отображения"
+  },
+  "page.theme.label": {
+    "en": "Switch the theme",
+    "ru": "Переключить тему"
+  },
+  "page.lang.label": {
+    "en": "Language",
+    "ru": "Язык"
+  },
+  "page.nav.label": {
+    "en": "Sections",
+    "ru": "Разделы"
+  },
+  "page.nav.overview": {
+    "en": "Overview",
+    "ru": "Обзор"
+  },
+  "page.nav.specialists": {
+    "en": "Specialists",
+    "ru": "Специалисты"
+  },
+  "page.nav.plan_map": {
+    "en": "Plan map",
+    "ru": "Схема"
+  },
+  "page.nav.plan": {
+    "en": "Work plan",
+    "ru": "План"
+  },
+  "page.nav.time": {
+    "en": "Time",
+    "ru": "Время"
+  },
+  "page.nav.quality": {
+    "en": "Quality",
+    "ru": "Качество"
+  },
+  "page.nav.spend": {
+    "en": "Spend",
+    "ru": "Расходы"
+  },
+  "page.nav.attention": {
+    "en": "Needs your attention",
+    "ru": "Что нужно от вас"
+  },
+  "page.nav.activity": {
+    "en": "Activity",
+    "ru": "Активность"
+  },
+  "page.card.progress": {
+    "en": "Overall progress",
+    "ru": "Общий прогресс"
+  },
+  "page.card.plan_map": {
+    "en": "Plan map",
+    "ru": "Схема плана"
+  },
+  "page.card.plan_map_hint": {
+    "en": "the line leads from a result to the stage that needs it; the wheel zooms, dragging moves",
+    "ru": "линия ведёт от результата к этапу, которому он нужен; колесо масштабирует, перетаскивание двигает"
+  },
+  "page.card.now": {
+    "en": "What is happening now",
+    "ru": "Что происходит сейчас"
+  },
+  "page.card.team": {
+    "en": "Specialists",
+    "ru": "Специалисты"
+  },
+  "page.card.team_hint": {
+    "en": "click a card to see its work history",
+    "ru": "нажмите на карточку, чтобы увидеть историю работы"
+  },
+  "page.card.plan": {
+    "en": "Work plan",
+    "ru": "План работы"
+  },
+  "page.card.plan_hint": {
+    "en": "click a stage to see its details",
+    "ru": "нажмите на этап, чтобы увидеть подробности"
+  },
+  "page.card.quality": {
+    "en": "Quality of the results",
+    "ru": "Качество результатов"
+  },
+  "page.card.quality_hint": {
+    "en": "how far the results can be trusted",
+    "ru": "насколько результатам можно доверять"
+  },
+  "page.card.money": {
+    "en": "Spend and budget",
+    "ru": "Расходы и бюджет"
+  },
+  "page.card.money_hint": {
+    "en": "in US dollars, at the price of the models at the time of the work",
+    "ru": "в долларах, по цене моделей на момент работы"
+  },
+  "page.card.problems": {
+    "en": "Problems and recovery",
+    "ru": "Проблемы и восстановление"
+  },
+  "page.card.problems_hint": {
+    "en": "what went wrong and how it ended",
+    "ru": "что шло не так и чем закончилось"
+  },
+  "page.card.build": {
+    "en": "Assembling the result",
+    "ru": "Сборка результата"
+  },
+  "page.card.build_hint": {
+    "en": "how the separate parts become one result",
+    "ru": "как отдельные части становятся общим результатом"
+  },
+  "page.card.bench": {
+    "en": "Team comparison",
+    "ru": "Сравнение команд"
+  },
+  "page.card.bench_hint": {
+    "en": "only teams with one and the same set of stages",
+    "ru": "только команды с одним и тем же набором задач"
+  },
+  "page.card.time": {
+    "en": "How time was spent",
+    "ru": "Как шло время"
+  },
+  "page.card.time_hint": {
+    "en": "from the real events of the journal",
+    "ru": "по настоящим событиям журнала"
+  },
+  "page.card.actions": {
+    "en": "What you can do",
+    "ru": "Что можно сделать"
+  },
+  "page.card.actions_hint": {
+    "en": "the engine does the action, after your confirmation",
+    "ru": "действие выполняет движок, после вашего подтверждения"
+  },
+  "page.card.attention": {
+    "en": "Needs your attention",
+    "ru": "Нужно ваше внимание"
+  },
+  "page.card.feed": {
+    "en": "Team activity",
+    "ru": "Активность команды"
+  },
+  "page.graph.search": {
+    "en": "Find a stage",
+    "ru": "Найти этап"
+  },
+  "page.graph.filters_label": {
+    "en": "Show on the map",
+    "ru": "Показать на схеме"
+  },
+  "page.graph.filter.all": {
+    "en": "All",
+    "ru": "Все"
+  },
+  "page.graph.filter.open": {
+    "en": "Not finished",
+    "ru": "Кроме завершённых"
+  },
+  "page.graph.filter.problem": {
+    "en": "Problems only",
+    "ru": "Только проблемы"
+  },
+  "page.graph.zoom_out": {
+    "en": "Zoom out",
+    "ru": "Уменьшить схему"
+  },
+  "page.graph.zoom_in": {
+    "en": "Zoom in",
+    "ru": "Увеличить схему"
+  },
+  "page.graph.reset": {
+    "en": "Show the whole map",
+    "ru": "Показать схему целиком"
+  },
+  "page.graph.aria": {
+    "en": "Plan map: stages left to right",
+    "ru": "Схема плана: этапы слева направо"
+  },
+  "page.graph.link_title": {
+    "en": "The result of the stage \"{from}\" is needed for the stage \"{to}\"",
+    "ru": "Результат этапа «{from}» нужен для этапа «{to}»"
+  },
+  "page.timeline.aria": {
+    "en": "Timeline of the team's work",
+    "ru": "Лента времени работы команды"
+  },
+  "page.timeline.span_title": {
+    "en": "{text}: from {from} to {to}",
+    "ru": "{text}: с {from} по {to}"
+  },
+  "page.timeline.more": {
+    "en": "more {n}",
+    "ru": "ещё {n}"
+  },
+  "page.timeline.event": {
+    "en": "event",
+    "ru": "событие"
+  },
+  "page.timeline.mark_title": {
+    "en": "{time} · {title}: {detail}",
+    "ru": "{time} · {title}: {detail}"
+  },
+  "page.feed.search": {
+    "en": "Search the events",
+    "ru": "Поиск по событиям"
+  },
+  "page.feed.who_label": {
+    "en": "Specialist",
+    "ru": "Специалист"
+  },
+  "page.feed.task_label": {
+    "en": "Stage",
+    "ru": "Этап"
+  },
+  "page.feed.who_all": {
+    "en": "All specialists",
+    "ru": "Все специалисты"
+  },
+  "page.feed.task_all": {
+    "en": "All stages",
+    "ru": "Все этапы"
+  },
+  "page.feed.kinds_label": {
+    "en": "Type of events",
+    "ru": "Тип событий"
+  },
+  "page.feed.kind.all": {
+    "en": "All",
+    "ru": "Все"
+  },
+  "page.feed.kind.busy": {
+    "en": "Work",
+    "ru": "Работа"
+  },
+  "page.feed.kind.problem": {
+    "en": "Problems",
+    "ru": "Проблемы"
+  },
+  "page.feed.kind.done": {
+    "en": "Done",
+    "ru": "Готово"
+  },
+  "page.feed.kind.manual": {
+    "en": "Decisions",
+    "ru": "Решения"
+  },
+  "page.feed.hour": {
+    "en": "Last hour",
+    "ru": "За последний час"
+  },
+  "page.feed.pause": {
+    "en": "Pause",
+    "ru": "Пауза"
+  },
+  "page.feed.resume": {
+    "en": "Resume",
+    "ru": "Продолжить"
+  },
+  "page.feed.resume_new": {
+    "en": " ({n} new)",
+    "ru": " ({n} новых)"
+  },
+  "page.feed.older": {
+    "en": "Show earlier",
+    "ru": "Показать раньше"
+  },
+  "page.feed.empty_filtered": {
+    "en": "No events match these conditions.",
+    "ru": "По этим условиям событий нет."
+  },
+  "page.feed.empty": {
+    "en": "There are no events yet.",
+    "ru": "Событий пока нет."
+  },
+  "page.sheet.close": {
+    "en": "Close",
+    "ru": "Закрыть"
+  },
+  "page.run.no_data": {
+    "en": "no data",
+    "ru": "нет данных"
+  },
+  "page.header.started": {
+    "en": "start {when}",
+    "ru": "старт {when}"
+  },
+  "page.header.elapsed.finished": {
+    "en": "the work took {duration}",
+    "ru": "работа заняла {duration}"
+  },
+  "page.header.elapsed.running": {
+    "en": "in work {duration}",
+    "ru": "в работе {duration}"
+  },
+  "page.updated": {
+    "en": "updated at {time}",
+    "ru": "обновлено в {time}"
+  },
+  "page.silent_ago": {
+    "en": "last activity {duration} ago",
+    "ru": "последняя активность {duration} назад"
+  },
+  "page.duration.second": {
+    "en": "s",
+    "ru": "с"
+  },
+  "page.duration.minute": {
+    "en": "min",
+    "ru": "мин"
+  },
+  "page.duration.hour": {
+    "en": "h",
+    "ru": "ч"
+  },
+  "page.progress.done_word": {
+    "en": "done",
+    "ru": "выполнено"
+  },
+  "page.progress.aria": {
+    "en": "Completed {pct} percent of the stages",
+    "ru": "Выполнено {pct} процентов задач"
+  },
+  "page.progress.story.empty": {
+    "en": "There are no stages in the plan yet.",
+    "ru": "В плане пока нет задач."
+  },
+  "page.progress.story.all_done": {
+    "en": "All the stages are done. The result is checked and ready.",
+    "ru": "Все задачи выполнены. Результат проверен и готов."
+  },
+  "page.progress.story.active_one": {
+    "en": "Still in work: {n} {noun}, and it waits for your decision.",
+    "ru": "Ещё {n} {noun} в работе, одна ждёт вашего решения."
+  },
+  "page.progress.story.active_many": {
+    "en": "Still in work: {n} {noun}. Waiting for your decision: {m} {noun2}.",
+    "ru": "Ещё {n} {noun} в работе, {m} {noun2} ждут вашего решения."
+  },
+  "page.progress.story.stopped": {
+    "en": "The team stopped at a stage that needs your decision.",
+    "ru": "Команда остановилась на задаче, которая требует вашего решения."
+  },
+  "page.progress.story.stopped_many": {
+    "en": {
+      "one": "The team stopped: {n} stage needs your decision.",
+      "other": "The team stopped: {n} stages need your decision."
+    },
+    "ru": {
+      "one": "Команда остановилась: {n} задача требует вашего решения.",
+      "few": "Команда остановилась: {n} задачи требуют вашего решения.",
+      "other": "Команда остановилась: {n} задач требуют вашего решения."
+    }
+  },
+  "page.progress.story.working": {
+    "en": {
+      "one": "The team is working. {n} stage in work.",
+      "other": "The team is working. {n} stages in work."
+    },
+    "ru": {
+      "one": "Команда работает. {n} задача в работе.",
+      "few": "Команда работает. {n} задачи в работе.",
+      "other": "Команда работает. {n} задач в работе."
+    }
+  },
+  "page.progress.story.queued": {
+    "en": "The stages are in the queue; the specialists will start soon.",
+    "ru": "Задачи в очереди, исполнители скоро приступят."
+  },
+  "page.noun.stage": {
+    "en": {
+      "one": "stage",
+      "other": "stages"
+    },
+    "ru": {
+      "one": "задача",
+      "few": "задачи",
+      "other": "задач"
+    }
+  },
+  "page.progress.done": {
+    "en": "Done",
+    "ru": "Завершено"
+  },
+  "page.progress.in_work": {
+    "en": "In progress",
+    "ru": "Выполняется"
+  },
+  "page.progress.needs_attention": {
+    "en": "Needs attention",
+    "ru": "Требует внимания"
+  },
+  "page.progress.of": {
+    "en": "of",
+    "ru": "из"
+  },
+  "page.checkpoint.started": {
+    "en": "Started",
+    "ru": "Начата"
+  },
+  "page.checkpoint.submitted": {
+    "en": "Handed over for a check",
+    "ru": "Передана на проверку"
+  },
+  "page.checkpoint.accepted": {
+    "en": "Accepted",
+    "ru": "Принята"
+  },
+  "page.track.aria": {
+    "en": "Steps passed: {passed} of 3",
+    "ru": "Пройдено шагов: {passed} из 3"
+  },
+  "page.file.outside": {
+    "en": "outside the allowed zone: ",
+    "ru": "вне разрешённой зоны: "
+  },
+  "page.now.silent": {
+    "en": "waiting for the executor to answer",
+    "ru": "ожидается ответ исполнителя"
+  },
+  "page.now.on_check": {
+    "en": "the result was handed over for a quality check",
+    "ru": "результат передан на проверку качества"
+  },
+  "page.now.working": {
+    "en": "working on the stage",
+    "ru": "работает над задачей"
+  },
+  "page.now.attempt": {
+    "en": ", attempt {n}",
+    "ru": ", попытка {n}"
+  },
+  "page.now.in_work": {
+    "en": "in work",
+    "ru": "в работе"
+  },
+  "page.now.last_update": {
+    "en": "Last update: ",
+    "ru": "Последнее обновление: "
+  },
+  "page.now.none_done": {
+    "en": "Nobody is busy now: there are no stages in work.",
+    "ru": "Сейчас никто не занят: активных задач нет."
+  },
+  "page.now.none_yet": {
+    "en": "The specialists have not started any stage yet.",
+    "ru": "Исполнители ещё не приступали к задачам."
+  },
+  "page.now.spend": {
+    "en": "Spend: ",
+    "ru": "Затраты: "
+  },
+  "page.now.no_spend_data": {
+    "en": "there is no data on the spend yet",
+    "ru": "данных о расходах пока нет"
+  },
+  "page.now.at_least": {
+    "en": "at least ",
+    "ru": "не менее "
+  },
+  "page.now.spend_undefined": {
+    "en": "not defined",
+    "ru": "не определены"
+  },
+  "page.now.prices_unknown": {
+    "en": "(the prices are not available)",
+    "ru": "(данные о ценах недоступны)"
+  },
+  "page.now.ai_usage": {
+    "en": "AI usage: ",
+    "ru": "объём использования AI: "
+  },
+  "page.team.checks": {
+    "en": "checks: ",
+    "ru": "проверок: "
+  },
+  "page.team.accepted_by_check": {
+    "en": " · accepted by a check: ",
+    "ru": " · принято по проверке: "
+  },
+  "page.team.completed_of": {
+    "en": "done {done} of {total}",
+    "ru": "завершено {done} из {total}"
+  },
+  "page.team.in_work": {
+    "en": "in work",
+    "ru": "в работе"
+  },
+  "page.team.empty": {
+    "en": "There are no specialists yet: the plan is not formed.",
+    "ru": "Специалистов пока нет: план ещё не сформирован."
+  },
+  "page.attention.empty": {
+    "en": "Nothing needs your decision. The team is managing on its own.",
+    "ru": "Ничего не требует вашего решения. Команда справляется сама."
+  },
+  "page.attention.remarks": {
+    "en": "The checker's remarks",
+    "ru": "Замечания проверяющего"
+  },
+  "page.attention.what": {
+    "en": "What happened",
+    "ru": "Что произошло"
+  },
+  "page.attention.why": {
+    "en": "Why it matters",
+    "ru": "Почему это важно"
+  },
+  "page.attention.tried": {
+    "en": "What the system did",
+    "ru": "Что система сделала"
+  },
+  "page.attention.action": {
+    "en": "What is needed from you",
+    "ru": "Что нужно от вас"
+  },
+  "page.attention.if_nothing": {
+    "en": "If nothing is done",
+    "ru": "Если ничего не делать"
+  },
+  "page.plan.after": {
+    "en": "after: ",
+    "ru": "после: "
+  },
+  "page.plan.next": {
+    "en": "next: ",
+    "ru": "дальше: "
+  },
+  "page.plan.result": {
+    "en": "result:",
+    "ru": "результат:"
+  },
+  "page.plan.returned": {
+    "en": {
+      "one": "{n} time sent back for rework",
+      "other": "{n} times sent back for rework"
+    },
+    "ru": {
+      "one": "{n} раз возвращена на доработку",
+      "few": "{n} раза возвращена на доработку",
+      "other": "{n} раз возвращена на доработку"
+    }
+  },
+  "page.plan.empty": {
+    "en": "The plan is not formed yet.",
+    "ru": "План ещё не сформирован."
+  },
+  "page.quality.spark_aria": {
+    "en": "How the spend grew",
+    "ru": "Как росли расходы"
+  },
+  "page.dist.first": {
+    "en": "First time",
+    "ru": "С первого раза"
+  },
+  "page.dist.first_note": {
+    "en": "the check passed without rework",
+    "ru": "проверка пройдена без доработки"
+  },
+  "page.dist.reworked": {
+    "en": "After rework",
+    "ru": "После доработки"
+  },
+  "page.dist.reworked_note": {
+    "en": "the check was not passed at first, the result was redone",
+    "ru": "сначала проверку не прошли, результат переделывался"
+  },
+  "page.dist.decision": {
+    "en": "By a decision of the team lead",
+    "ru": "Решением руководителя"
+  },
+  "page.dist.decision_note": {
+    "en": "accepted without a check",
+    "ru": "принято без проверки"
+  },
+  "page.dist.awaiting": {
+    "en": "Still in check",
+    "ru": "Ещё на проверке"
+  },
+  "page.dist.awaiting_note": {
+    "en": "the checker's answer has not come back",
+    "ru": "ответ проверяющего не пришёл"
+  },
+  "page.dist.aria": {
+    "en": "How the results got as far as acceptance: {parts}",
+    "ru": "Как результаты дошли до принятия: {parts}"
+  },
+  "page.checks.title": {
+    "en": "The checks in their order",
+    "ru": "Проверки по порядку"
+  },
+  "page.checks.aria": {
+    "en": {
+      "one": "The checks in their order: {n} check",
+      "other": "The checks in their order: {n} checks"
+    },
+    "ru": {
+      "one": "Проверки по порядку: {n} проверка",
+      "few": "Проверки по порядку: {n} проверки",
+      "other": "Проверки по порядку: {n} проверок"
+    }
+  },
+  "page.check.passed_short": {
+    "en": "passed",
+    "ru": "пройдена"
+  },
+  "page.check.failed_short": {
+    "en": "not passed",
+    "ru": "не пройдена"
+  },
+  "page.check.mark_title": {
+    "en": "{time} · {task}: {verdict}",
+    "ru": "{time} · {task}: {verdict}"
+  },
+  "page.checks.earlier_left": {
+    "en": "Earlier on the left: ",
+    "ru": "Слева раньше: "
+  },
+  "page.checks.sent_back": {
+    "en": "sent the result back for rework",
+    "ru": "вернула результат на доработку"
+  },
+  "page.checks.again": {
+    "en": {
+      "one": "{n} result was sent back for rework more than once.",
+      "other": "{n} results were sent back for rework more than once."
+    },
+    "ru": {
+      "one": "{n} результат возвращался на доработку больше одного раза.",
+      "few": "{n} результата возвращались на доработку больше одного раза.",
+      "other": "{n} результатов возвращались на доработку больше одного раза."
+    }
+  },
+  "page.checks.more": {
+    "en": {
+      "one": " There was {n} more check earlier.",
+      "other": " There were {n} more checks earlier."
+    },
+    "ru": {
+      "one": " Раньше была ещё {n} проверка.",
+      "few": " Раньше была ещё {n} проверки.",
+      "other": " Раньше была ещё {n} проверок."
+    }
+  },
+  "page.noun.check": {
+    "en": {
+      "one": "check",
+      "other": "checks"
+    },
+    "ru": {
+      "one": "проверка",
+      "few": "проверки",
+      "other": "проверок"
+    }
+  },
+  "page.quality.machine_title": {
+    "en": "What the machine checked",
+    "ru": "Что проверила машина"
+  },
+  "page.quality.machine_note": {
+    "en": "the commands and files the machine checks",
+    "ru": "команды и файлы, которые проверяет машина"
+  },
+  "page.quality.passed": {
+    "en": "passed",
+    "ru": "пройдено"
+  },
+  "page.quality.failed_machine": {
+    "en": "failed",
+    "ru": "провалено"
+  },
+  "page.quality.failed": {
+    "en": "not passed",
+    "ru": "не пройдено"
+  },
+  "page.quality.machine_none": {
+    "en": "There were no machine checks: the criteria of these stages are checked by a person or the checker.",
+    "ru": "Машинных проверок не было: критерии этих задач проверяет человек или проверяющий."
+  },
+  "page.quality.judged_title": {
+    "en": "What the checker judged",
+    "ru": "Что оценил проверяющий"
+  },
+  "page.quality.judged_note": {
+    "en": "the checker's judgement of the content",
+    "ru": "оценка содержания проверяющим"
+  },
+  "page.quality.judged_none": {
+    "en": "There were no checks yet.",
+    "ru": "Проверок ещё не было."
+  },
+  "page.quality.handed_over": {
+    "en": "handed over for a check",
+    "ru": "передано на проверку"
+  },
+  "page.quality.handed_over_note": {
+    "en": "results the executors handed over",
+    "ru": "результатов, которые исполнители сдали"
+  },
+  "page.quality.first_note": {
+    "en": "without rework",
+    "ru": "без доработки"
+  },
+  "page.noun.rework": {
+    "en": {
+      "one": "rework",
+      "other": "rework"
+    },
+    "ru": {
+      "one": "доработка",
+      "few": "доработки",
+      "other": "доработок"
+    }
+  },
+  "page.quality.reworked_note": {
+    "en": "results that had to be redone",
+    "ru": "результатов пришлось переделывать"
+  },
+  "page.quality.by_decision": {
+    "en": "accepted by a decision",
+    "ru": "принято решением"
+  },
+  "page.quality.by_decision_note": {
+    "en": "the team lead accepted these without a check",
+    "ru": "руководитель команды принял без проверки"
+  },
+  "page.quality.empty_result": {
+    "en": "Accepted without a single file: {tasks}. The executor prepared nothing.",
+    "ru": "Принято без единого файла: {tasks}. Исполнитель ничего не подготовил."
+  },
+  "page.quality.problems_found": {
+    "en": "The faults that were found",
+    "ru": "Найденные недостатки"
+  },
+  "page.quality.no_remark": {
+    "en": "no remark was recorded",
+    "ru": "замечаний не записано"
+  },
+  "page.quality.shown_newest": {
+    "en": "The newest {shown} of {total} are shown.",
+    "ru": "Показаны последние {shown} из {total}."
+  },
+  "page.quality.still_waiting": {
+    "en": "Still waiting for a check",
+    "ru": "Ещё ждут проверки"
+  },
+  "page.money.reliability.none": {
+    "en": "All the spend is known.",
+    "ru": "Все расходы известны."
+  },
+  "page.money.reliability.some": {
+    "en": {
+      "one": "The price of {n} record is unknown: it is not counted.",
+      "other": "The price of {n} records is unknown: they are not counted."
+    },
+    "ru": {
+      "one": "Цена {n} записи неизвестна: она не учтена.",
+      "few": "Цена {n} записей неизвестна: они не учтены.",
+      "other": "Цена {n} записей неизвестна: они не учтены."
+    }
+  },
+  "page.money.spent": {
+    "en": "spent",
+    "ru": "потрачено"
+  },
+  "page.money.budget": {
+    "en": "budget",
+    "ru": "бюджет"
+  },
+  "page.money.left": {
+    "en": "left",
+    "ru": "осталось"
+  },
+  "page.money.per_task": {
+    "en": "on average per stage",
+    "ru": "в среднем на задачу"
+  },
+  "page.money.per_task_note": {
+    "en": "over the stages that have begun",
+    "ru": "по задачам, которые уже начались"
+  },
+  "page.money.per_result": {
+    "en": "the price of an accepted result",
+    "ru": "цена принятого результата"
+  },
+  "page.money.per_result_note": {
+    "en": "the spend on every attempt, rework included",
+    "ru": "расходы на все попытки, включая доработки"
+  },
+  "page.money.limit": {
+    "en": "the limit of one stage",
+    "ru": "лимит одной задачи"
+  },
+  "page.money.limit_note": {
+    "en": "a new attempt of the stage does not start past this sum",
+    "ru": "после этой суммы новая попытка задачи не начнётся"
+  },
+  "page.money.unset": {
+    "en": "not agreed",
+    "ru": "не согласован"
+  },
+  "page.money.no_limit": {
+    "en": "no limit",
+    "ru": "нет предела"
+  },
+  "page.money.not_set": {
+    "en": "not set",
+    "ru": "не задан"
+  },
+  "page.money.undefined": {
+    "en": "not defined",
+    "ru": "не определена"
+  },
+  "page.money.rows_note": {
+    "en": {
+      "one": "and the price of {n} more record is unknown",
+      "other": "and the price of {n} more records is unknown"
+    },
+    "ru": {
+      "one": "и ещё цена {n} записи неизвестна",
+      "few": "и ещё цена {n} записей неизвестна",
+      "other": "и ещё цена {n} записей неизвестна"
+    }
+  },
+  "page.money.gauge_aria": {
+    "en": "Spent {share}% of the budget",
+    "ru": "Израсходовано {share}% бюджета"
+  },
+  "page.money.warn_from": {
+    "en": "The board warns from here",
+    "ru": "Отсюда доска предупреждает"
+  },
+  "page.money.limit_reached": {
+    "en": "The limit is reached: new stages do not start.",
+    "ru": "Предел достигнут: новые задачи не запускаются."
+  },
+  "page.money.warning": {
+    "en": "The limit of the budget is close.",
+    "ru": "Приближается предел бюджета."
+  },
+  "page.money.until_warning": {
+    "en": "{share}% of the budget left before the warning.",
+    "ru": "До предупреждения ещё {share}% бюджета."
+  },
+  "page.money.over_limit": {
+    "en": "The limit of one stage ({limit}) is spent: {tasks}",
+    "ru": "Лимит одной задачи ({limit}) исчерпан: {tasks}"
+  },
+  "page.money.by_task": {
+    "en": "By stage",
+    "ru": "По этапам"
+  },
+  "page.money.by_role": {
+    "en": "By specialist",
+    "ru": "По специалистам"
+  },
+  "page.money.spark_title": {
+    "en": "How the spend grew",
+    "ru": "Как росли расходы"
+  },
+  "page.money.no_data": {
+    "en": "There is no data yet.",
+    "ru": "Данных пока нет."
+  },
+  "page.models.title": {
+    "en": "By model",
+    "ru": "По моделям"
+  },
+  "page.models.record": {
+    "en": {
+      "one": "{n} record",
+      "other": "{n} records"
+    },
+    "ru": {
+      "one": "{n} запись",
+      "few": "{n} записи",
+      "other": "{n} записей"
+    }
+  },
+  "page.models.tokens": {
+    "en": "Tokens: input / output",
+    "ru": "Токены: вход / выход"
+  },
+  "page.models.cache": {
+    "en": "Cache: read / write",
+    "ru": "Кеш: чтение / запись"
+  },
+  "page.models.price": {
+    "en": "Price per 1M: input / output / cache",
+    "ru": "Цена за 1 млн: вход / выход / кеш"
+  },
+  "page.models.no_price": {
+    "en": "the model is not in the price table",
+    "ru": "модели нет в таблице цен"
+  },
+  "page.models.spend": {
+    "en": "Spend",
+    "ru": "Расход"
+  },
+  "page.models.unpriced": {
+    "en": {
+      "one": "{n} record without a price",
+      "other": "{n} records without a price"
+    },
+    "ru": {
+      "one": "{n} запись без цены",
+      "few": "{n} записи без цены",
+      "other": "{n} записей без цены"
+    }
+  },
+  "page.price.estimated": {
+    "en": "an estimate from the price table",
+    "ru": "оценка по таблице цен"
+  },
+  "page.price.stored": {
+    "en": "the price of the moment of the work",
+    "ru": "цена на момент работы"
+  },
+  "page.price.unknown": {
+    "en": "unknown",
+    "ru": "неизвестно"
+  },
+  "page.problems.system_did": {
+    "en": "The system {did}",
+    "ru": "Система {did}"
+  },
+  "page.problems.saved": {
+    "en": "Kept: ",
+    "ru": "Сохранено: "
+  },
+  "page.problems.outcome": {
+    "en": "Outcome: ",
+    "ru": "Итог: "
+  },
+  "page.problems.risk": {
+    "en": ". There is a risk of losing the result.",
+    "ru": ". Есть риск потери результата."
+  },
+  "page.problems.shown_newest": {
+    "en": "The newest {shown} of {total} are shown. The others happened earlier.",
+    "ru": "Показаны последние {shown} из {total}. Остальные случились раньше."
+  },
+  "page.problems.repeated": {
+    "en": "Came back more than once: ",
+    "ru": "Повторялись: "
+  },
+  "page.problems.times": {
+    "en": {
+      "one": "{n} time",
+      "other": "{n} times"
+    },
+    "ru": {
+      "one": "{n} раз",
+      "few": "{n} раза",
+      "other": "{n} раз"
+    }
+  },
+  "page.build.trouble": {
+    "en": "What stood in the way",
+    "ru": "Что помешало"
+  },
+  "page.bench.no_data": {
+    "en": "no data",
+    "ru": "нет данных"
+  },
+  "page.bench.people_unknown": {
+    "en": "specialists: ?",
+    "ru": "специалистов: ?"
+  },
+  "page.bench.people": {
+    "en": {
+      "one": "{n} specialist",
+      "other": "{n} specialists"
+    },
+    "ru": {
+      "one": "{n} специалист",
+      "few": "{n} специалиста",
+      "other": "{n} специалистов"
+    }
+  },
+  "page.bench.finished": {
+    "en": "finished",
+    "ru": "завершена"
+  },
+  "page.bench.unfinished": {
+    "en": "not finished",
+    "ru": "не завершена"
+  },
+  "page.bench.time": {
+    "en": "Time",
+    "ru": "Время"
+  },
+  "page.bench.spend": {
+    "en": "Spend",
+    "ru": "Затраты"
+  },
+  "page.bench.spend_undefined": {
+    "en": "not defined",
+    "ru": "не определены"
+  },
+  "page.bench.first_time": {
+    "en": "First time",
+    "ru": "С первого раза"
+  },
+  "page.bench.no_checks": {
+    "en": "no checks",
+    "ru": "нет проверок"
+  },
+  "page.bench.of": {
+    "en": "{n} of {m}",
+    "ru": "{n} из {m}"
+  },
+  "page.bench.per_result": {
+    "en": "The price of an accepted result",
+    "ru": "Цена принятого результата"
+  },
+  "page.bench.undefined": {
+    "en": "not defined",
+    "ru": "не определена"
+  },
+  "page.bench.checks": {
+    "en": "Checks",
+    "ru": "Проверок"
+  },
+  "page.bench.problems": {
+    "en": "Problems",
+    "ru": "Проблем"
+  },
+  "page.bench.conflicts": {
+    "en": "Merge clashes",
+    "ru": "Конфликтов объединения"
+  },
+  "page.sheet.no_events": {
+    "en": "There were no events yet.",
+    "ru": "Событий пока не было."
+  },
+  "page.sheet.current_work": {
+    "en": "Working on now",
+    "ru": "Текущая работа"
+  },
+  "page.sheet.checks": {
+    "en": "Checks",
+    "ru": "Проверки"
+  },
+  "page.sheet.checks_done": {
+    "en": "Checks made: {n}",
+    "ru": "Проверок выполнено: {n}"
+  },
+  "page.sheet.accepted": {
+    "en": ", accepted by a check: {n}",
+    "ru": ", принято по проверке: {n}"
+  },
+  "page.sheet.checker_note": {
+    "en": "A result the team lead accepted by their own decision does not count as a check.",
+    "ru": "Результат, принятый руководителем своим решением, в счёт проверок не входит."
+  },
+  "page.sheet.tasks": {
+    "en": "Stages of the specialist",
+    "ru": "Задачи специалиста"
+  },
+  "page.sheet.as_role": {
+    "en": "as ",
+    "ru": "как "
+  },
+  "page.sheet.history": {
+    "en": "Work history",
+    "ru": "История работы"
+  },
+  "page.task.to_do": {
+    "en": "What has to be done",
+    "ru": "Что нужно сделать"
+  },
+  "page.task.next": {
+    "en": "Next: ",
+    "ru": "Дальше: "
+  },
+  "page.task.expected": {
+    "en": "The expected result: ",
+    "ru": "Ожидаемый результат: "
+  },
+  "page.task.how_checked": {
+    "en": "How it is checked",
+    "ru": "Как проверяется"
+  },
+  "page.task.who": {
+    "en": "Who does it",
+    "ru": "Кто выполняет"
+  },
+  "page.task.in_work": {
+    "en": ", in work ",
+    "ru": ", в работе "
+  },
+  "page.task.lasted": {
+    "en": ", it took ",
+    "ru": ", длилась "
+  },
+  "page.task.done_so_far": {
+    "en": "What is done so far",
+    "ru": "Что уже сделано"
+  },
+  "page.task.changed_files": {
+    "en": "Changed files: ",
+    "ru": "Изменённые файлы: "
+  },
+  "page.task.outside_zone": {
+    "en": "(outside the allowed zone: ",
+    "ru": "(вне разрешённой зоны: "
+  },
+  "page.task.last_update": {
+    "en": "Last update: ",
+    "ru": "Последнее обновление: "
+  },
+  "page.task.check_title": {
+    "en": "The check of the result",
+    "ru": "Проверка результата"
+  },
+  "page.task.verdict_manual": {
+    "en": "Accepted by hand, without a check",
+    "ru": "Принято вручную, без проверки"
+  },
+  "page.task.verdict_passed": {
+    "en": "The check passed",
+    "ru": "Проверка пройдена"
+  },
+  "page.task.verdict_failed": {
+    "en": "The check was not passed",
+    "ru": "Проверка не пройдена"
+  },
+  "page.task.not_handed": {
+    "en": "The result has not been handed over for a check yet.",
+    "ru": "Результат ещё не передавался на проверку."
+  },
+  "page.task.result_title": {
+    "en": "The finished result",
+    "ru": "Готовый результат"
+  },
+  "page.task.history": {
+    "en": "The history of the stage",
+    "ru": "История этапа"
+  },
+  "page.result.empty": {
+    "en": "The result was handed over, but it holds no files: the executor prepared nothing.",
+    "ru": "Результат передан, но файлов в нём нет: исполнитель ничего не подготовил."
+  },
+  "page.result.none": {
+    "en": "The result has not been handed over yet.",
+    "ru": "Результат ещё не передавался."
+  },
+  "page.result.accepted": {
+    "en": "The accepted version of the result.",
+    "ru": "Принятая версия результата."
+  },
+  "page.result.intermediate": {
+    "en": "An intermediate result, not accepted yet.",
+    "ru": "Промежуточный результат, ещё не принят."
+  },
+  "page.result.times": {
+    "en": {
+      "one": " The result was handed over {n} time; the newest version is shown.",
+      "other": " The result was handed over {n} times; the newest version is shown."
+    },
+    "ru": {
+      "one": " Результат передавался {n} раз, показана последняя версия.",
+      "few": " Результат передавался {n} раза, показана последняя версия.",
+      "other": " Результат передавался {n} раз, показана последняя версия."
+    }
+  },
+  "page.result.files": {
+    "en": " Files:",
+    "ru": " Файлы:"
+  },
+  "page.result.opening": {
+    "en": "Opening…",
+    "ru": "Открываю…"
+  },
+  "page.result.failed": {
+    "en": "The file could not be opened. It may have been moved, or it is too large to show.",
+    "ru": "Не удалось открыть файл. Он мог быть перемещён или слишком велик для показа."
+  },
+  "page.actions.report": {
+    "en": "Download the report of the team's work",
+    "ru": "Скачать отчёт о работе команды"
+  },
+  "page.actions.report_hint": {
+    "en": "as one file, for a manager; opens without the internet",
+    "ru": "одним файлом, для руководителя; открывается без интернета"
+  },
+  "page.actions.nothing": {
+    "en": "Nothing is needed from you right now.",
+    "ru": "Сейчас от вас ничего не нужно."
+  },
+  "page.action.said.pause": {
+    "en": "The pause is set: new stages do not start.",
+    "ru": "Пауза поставлена: новые задачи не начинаются."
+  },
+  "page.action.said.resume": {
+    "en": "The pause is lifted: new stages start again.",
+    "ru": "Пауза снята: новые задачи запускаются."
+  },
+  "page.action.said.retry": {
+    "en": "The stage went back to the queue.",
+    "ru": "Этап возвращён в очередь."
+  },
+  "page.action.said.cancel": {
+    "en": "The stage is cancelled.",
+    "ru": "Этап отменён."
+  },
+  "page.action.said.request_check": {
+    "en": "The request went to the team lead: they will check the result.",
+    "ru": "Просьба передана руководителю команды: он проверит результат."
+  },
+  "page.action.said.apply": {
+    "en": "The changes are in the project.",
+    "ru": "Изменения внесены в проект."
+  },
+  "page.action.said.default": {
+    "en": "Done.",
+    "ru": "Готово."
+  },
+  "page.action.integrate_failed": {
+    "en": "The merge did not work: a contradiction was found. The original versions are in place.",
+    "ru": "Объединить не удалось: найдено противоречие. Исходные версии на месте."
+  },
+  "page.action.integrate_applied": {
+    "en": "The results are merged and applied to the project.",
+    "ru": "Результаты объединены и применены к проекту."
+  },
+  "page.action.integrated": {
+    "en": "The results are merged and checked. What is left is to apply them to the project.",
+    "ru": "Результаты объединены и проверены. Осталось применить их к проекту."
+  },
+  "page.action.budget_changed": {
+    "en": "The budget is changed: {amount}.",
+    "ru": "Бюджет изменён: {amount}."
+  },
+  "page.action.need_number": {
+    "en": "A number above zero is needed, in US dollars.",
+    "ru": "Нужно число больше нуля, в долларах."
+  },
+  "page.action.doing": {
+    "en": "Doing it…",
+    "ru": "Выполняю…"
+  },
+  "page.action.connection": {
+    "en": "The action was not done: the board could not reach the server. Try again.",
+    "ru": "Действие не выполнено: доска не связалась с сервером. Попробуйте ещё раз."
+  },
+  "page.action.not_done.state": {
+    "en": "This cannot be done right now: the state of the team changed. The board will update, and the action will appear again when it is possible.",
+    "ru": "Сейчас так нельзя: состояние команды изменилось. Доска обновится, и действие появится, когда оно снова будет возможно."
+  },
+  "page.action.not_done.budget": {
+    "en": "The budget is spent: new stages do not start.",
+    "ru": "Бюджет исчерпан: новые задачи не запускаются."
+  },
+  "page.action.not_done.forbidden": {
+    "en": "The board has no right to this action: start it again with the right to act.",
+    "ru": "Доска не имеет права на это действие: перезапустите её с правом управления."
+  },
+  "page.action.not_done.not_found": {
+    "en": "The stage is no longer in the plan.",
+    "ru": "Этапа больше нет в плане."
+  },
+  "page.action.not_done.origin": {
+    "en": "The request did not come from this page.",
+    "ru": "Запрос пришёл не с этой страницы."
+  },
+  "page.action.not_done.usage": {
+    "en": "The action was not done: the request was made wrongly.",
+    "ru": "Действие не выполнено: запрос составлен неправильно."
+  },
+  "page.conn.render_failed": {
+    "en": "The data came, but the board could not show it. Reload the page; if it happens again, start the board again with the command team.py ui.",
+    "ru": "Данные получены, но доска не смогла их показать. Обновите страницу; если это повторится, запустите доску заново командой team.py ui."
+  },
+  "page.conn.request_failed": {
+    "en": "The state of this team could not be opened. Check the team name in the address, or start the board again with the command team.py ui.",
+    "ru": "Не удалось открыть состояние этой команды. Проверьте имя команды в адресе или запустите доску заново командой team.py ui."
+  },
+  "page.conn.stale": {
+    "en": "The update is late; the last known state is shown",
+    "ru": "Обновление задерживается, показано последнее известное состояние"
+  },
+  "page.conn.lost": {
+    "en": "The connection is lost. The state is shown as of {time}",
+    "ru": "Соединение потеряно. Показано состояние на {time}"
+  },
+  "page.conn.no_team": {
+    "en": "No team is named: open the address the command team.py ui printed",
+    "ru": "Не указана команда: откройте адрес, который напечатала команда team.py ui"
+  },
+  "page.loading": {
+    "en": "Loading",
+    "ru": "Загрузка"
+  },
+  "page.quality.first_time": {
+    "en": {
+      "one": "passed the first time",
+      "other": "passed the first time"
+    },
+    "ru": {
+      "one": "прошёл с первого раза",
+      "few": "прошли с первого раза",
+      "other": "прошли с первого раза"
+    }
+  }
+}

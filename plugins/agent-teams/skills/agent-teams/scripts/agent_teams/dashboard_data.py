@@ -162,6 +162,12 @@ def _checks(attempts: list[dict] | None, manual_pass: bool) -> list[dict] | None
     return marked
 
 
+# The tone of a run's state, for the dot in the header: the same five
+# tones a task's state takes, decided from the status and never from the
+# words (which change with the language of the reader).
+_RUN_KIND = {"active": "busy", "integration_running": "busy",
+             "integration_failed": "problem", "apply_pending": "done", "finished": "done"}
+
 # The busy first, then those in trouble, then the free, then the done.
 # A card is ordered by the key of its state, never by its words: the
 # words change with the language of the reader, the key never.
@@ -389,6 +395,7 @@ def snapshot(project_root: Path, team: str, *, level: str = "simple",
         run_view = {"state": words["label"], "hint": words["hint"],
                     "number": run["number"], "started_at": run["started_at"],
                     "finished_at": run.get("finished_at"), "paused": paused}
+        run_view["kind"] = "attention" if paused else _RUN_KIND.get(run["status"], "busy")
         if paused:
             # A pause is told in the header, where the state is read first.
             run_view["state"] = i18n.t("data.run.paused")
