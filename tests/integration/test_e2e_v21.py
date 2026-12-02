@@ -320,12 +320,17 @@ def test_g_the_page_holds_a_hundred_stages_and_twenty_specialists(tmp_path):
     out = json.loads(proc.stdout)
     assert "crashed" not in out and out["console"] == [], out.get("console")
     dom = out["dom"]
-    assert dom["graph"]["html"].count('class="node ') == 100
-    assert dom["planList"]["html"].count('class="stage ') == 100
-    assert dom["timeline"]["html"].count('class="trow"') == 100
-    assert dom["teamList"]["html"].count('class="person ') == 20
+    assert dom["graph"]["html"].count('class="node ') == 100     # the plan map shows every stage
+    # A list longer than twenty rows folds (the owner's decision of
+    # 2026-12-02): the first twenty, then a button with the number of the rest.
+    assert dom["planList"]["html"].count('class="stage ') == 20
+    assert 'data-more="planList">Показать ещё 80</button>' in dom["planList"]["html"]
+    assert dom["timeline"]["html"].count('class="trow"') == 20
+    assert dom["timeMore"]["text"] == "Показать ещё 80" and "hidden" not in dom["timeMore"]["cls"]
+    assert dom["teamList"]["html"].count('class="person ') == 20   # twenty is not more than twenty
+    assert "data-more" not in dom["teamList"]["html"]
     # And what is not drawn is said: the marks a long history leaves out.
-    assert dom["timeline"]["html"].count("ещё ") == 100
+    assert dom["timeline"]["html"].count("ещё ") == 20
 
 
 # ------------------------------------------------------------------ H

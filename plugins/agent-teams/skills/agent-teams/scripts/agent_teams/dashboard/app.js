@@ -87,6 +87,24 @@
     return true;
   }
   function list(value) { return Array.isArray(value) ? value : []; }
+  /* ---- long lists: a list longer than FOLD_AT rows shows its first
+     FOLD_AT rows and a button with the number of the rest. The reader
+     opens the rest with one click; it stays open while the page lives,
+     through refreshes and switches of level and language. ---- */
+  var FOLD_AT = 20;
+  var unfolded = {};
+  function fold(id, items, draw) {
+    var whole = unfolded[id] || items.length <= FOLD_AT;
+    return (whole ? items : items.slice(0, FOLD_AT)).map(draw).join("") +
+      (whole ? "" : '<button type="button" class="more" data-more="' + id + '">' +
+        esc(tr("page.fold.more", {n: items.length - FOLD_AT})) + "</button>");
+  }
+  document.addEventListener("click", function (event) {
+    var node = event.target, more = node && node.closest ? node.closest("[data-more]") : null;
+    if (!more) return;
+    unfolded[more.getAttribute("data-more")] = true;
+    if (lastSnap) render(lastSnap, null);   // the same snapshot, the list open; nothing else moves
+  });
   function fmtDur(s) {
     s = Math.max(0, s | 0);
     var unit = function (name) { return tr("page.duration." + name); };
@@ -118,24 +136,53 @@
       (bad ? icon("alert") + tr("page.file.outside") : "") + esc(name) + '</span>';
   }
   function join(parts) { return parts.filter(Boolean).join(" · "); }
-  function shorten(text, limit) {
+  /* How much of a name fits the column of names of the timeline, by the
+     width of its letters: the column is measured in pixels, a letter in
+     parts of the font size, and a Cyrillic letter, a capital and a wide
+     letter are not of one width. What does not fit ends with an ellipsis;
+     where only a letter or two of the next word would stay, the name ends
+     at the word before it. The whole name stays in the hint of the row. */
+  var NARROW_LETTER = /[iljtfr.,:;!|'-]/, WIDE_LETTER = /[mw@MW\u0416\u0424\u0428\u0429\u041c\u042e\u0436\u0444\u0448\u0449\u043c\u044e]/,
+      CAPITAL_LETTER = /[A-Z\u0410-\u042f\u0401]/, CYRILLIC_LETTER = /[\u0410-\u044f\u0401\u0451]/;
+  function letterEm(ch) {
+    if (ch === " ") return 0.28;
+    if (NARROW_LETTER.test(ch)) return 0.32;
+    if (WIDE_LETTER.test(ch)) return 0.9;
+    if (CAPITAL_LETTER.test(ch)) return 0.68;
+    if (CYRILLIC_LETTER.test(ch)) return 0.6;
+    return 0.55;
+  }
+  function fitTitle(text, width, size) {
     text = String(text || "");
-    return text.length > limit ? text.slice(0, limit - 1).replace(/\s+$/, "") + "…" : text;
+    var room = (width - 26) / size - 0.6;   // the margins of the column, and the ellipsis
+    var used = 0, cut = text.length;
+    for (var i = 0; i < text.length; i++) {
+      used += letterEm(text.charAt(i));
+      if (used > room) { cut = i; break; }
+    }
+    if (cut >= text.length) return text;
+    var kept = text.slice(0, cut).replace(/[\s,;:!?(-]+$/, "");
+    var space = kept.lastIndexOf(" ");
+    if (space > 0 && kept.length - space - 1 < 3) kept = kept.slice(0, space);
+    return kept + "…";
   }
   function lines(parts) { return parts.filter(Boolean).map(function (p) { return "<p>" + esc(p) + "</p>"; }).join(""); }
   /* Technical fields as one "key: value" line each; empty fields are left
-     out, nested ones stay JSON. Readable first, complete second. */
+     out, nested ones stay JSON. Readable first, complete second. The key
+     and the value are two colours, so the eye finds the field by its key
+     and reads the value. */
   function fmtTech(obj) {
     return Object.keys(obj || {}).filter(function (k) {
       var v = obj[k];
       return v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && !v.length);
     }).map(function (k) {
       var v = obj[k];
-      return k + ": " + (v && typeof v === "object" ? JSON.stringify(v) : String(v));
+      return '<span class="k">' + esc(k) + ":</span> " +
+        esc(v && typeof v === "object" ? JSON.stringify(v) : String(v));
     }).join("\n");
   }
   function techBlock(tech) {
-    return store.mode === "advanced" && tech ? '<div class="tech hidden">' + esc(fmtTech(tech)) + '</div>' : "";
+    return store.mode === "advanced" && tech ? '<div class="tech hidden">' + fmtTech(tech) + '</div>' : "";
   }
 
   /* ---- theme & mode: persisted, never touch team state ---- */
@@ -283,7 +330,7 @@
 
   function renderNow(tasks, cost) {
     var live = tasks.filter(function (t) { return t.active; });
-    var html = live.map(function (t) {
+    var html = fold("nowList", live, function (t) {
       var since = t.silent_s == null ? "" :
         '<div class="since" data-silent="' + (Number(t.silent_s) || 0) + '">' +
         esc(tr("page.silent_ago", {duration: fmtDur(Number(t.silent_s) || 0)})) + "</div>";
@@ -302,7 +349,7 @@
         '<div class="meta"><span class="state ' + esc(t.kind) + '">' + icon(t.icon) + esc(t.state) + '</span>' + since + '</div>' +
         (t.violations && t.violations.length ? '<div class="files">' + t.violations.map(function (f) { return fileChip(f, true); }).join("") + '</div>' : '') +
         '</article>';
-    }).join("");
+    });
     if (!live.length) {
       var anyDone = tasks.some(function (t) { return t.kind === "done"; });
       html = '<div class="empty">' + esc(anyDone ? tr("page.now.none_done") : tr("page.now.none_yet")) + '</div>';
@@ -320,7 +367,7 @@
   }
 
   function renderTeam(agents, tasks) {
-    paint($("teamList"), agents.map(function (a, index) {
+    paint($("teamList"), fold("teamList", agents, function (a, index) {
       var facts = [];
       if (a.checks != null) facts.push(tr("page.team.checks") + (Number(a.checks) || 0) +
         (Number(a.completed) > 0 ? tr("page.team.accepted_by_check") + (Number(a.completed) || 0) : ""));
@@ -334,7 +381,7 @@
         '<div class="doing">' + esc(a.doing) + '</div><div class="facts">' + facts.join(" · ") + "</div></div>" +
         '<span class="state ' + esc(a.kind || "idle") + '">' + icon(a.icon) + esc(a.state) + "</span>" +
         "</article>";
-    }).join("") || '<div class="empty">' + esc(tr("page.team.empty")) + '</div>');
+    }) || '<div class="empty">' + esc(tr("page.team.empty")) + '</div>');
   }
 
   function renderAttention(items) {
@@ -342,7 +389,7 @@
     $("attCount").className = "pill" + (items.length ? " state attention" : "");
     $("attCard").className = "card" + (items.length ? " attention" : "");
     if (!items.length) { paint($("attList"), '<div class="empty">' + esc(tr("page.attention.empty")) + '</div>'); return; }
-    paint($("attList"), items.map(function (a) {
+    paint($("attList"), fold("attList", items, function (a) {
       return '<article class="attention-item ' + esc(a.kind) + '"><h3>' + icon(a.icon) + '<span>' + esc(a.title) + '</span></h3>' +
         (a.remarks ? '<div class="remarks"><b>' + esc(tr("page.attention.remarks")) + '</b>' + esc(a.remarks) + '</div>' : '') +
         "<dl>" +
@@ -351,11 +398,11 @@
         "<dt>" + esc(tr("page.attention.tried")) + "</dt><dd>" + esc(a.tried) + "</dd>" +
         "<dt>" + esc(tr("page.attention.action")) + '</dt><dd class="ask">' + esc(a.action) + "</dd>" +
         "<dt>" + esc(tr("page.attention.if_nothing")) + "</dt><dd>" + esc(a.if_nothing) + "</dd></dl></article>";
-    }).join(""));
+    }));
   }
 
   function renderPlan(tasks) {
-    paint($("planList"), tasks.map(function (t, i) {
+    paint($("planList"), fold("planList", tasks, function (t, i) {
       var bad = list(t.violations);
       var changed = list(t.changed_files);
       var files = changed.map(function (f) { return fileChip(f, bad.indexOf(f) >= 0); }).join("") +
@@ -377,7 +424,7 @@
         "</div>" +
         '<div class="who">' + esc(t.role) + (failed ? "<br>" + esc(tr("page.plan.returned", {n: failed})) : "") + "</div>" +
         "</div>";
-    }).join("") || '<div class="empty">' + esc(tr("page.plan.empty")) + '</div>');
+    }) || '<div class="empty">' + esc(tr("page.plan.empty")) + '</div>');
   }
 
   function renderFeed(events, knownSeq) {
@@ -559,14 +606,24 @@
   var SPAN_ORDER = ["work", "check", "fix", "wait", "recovery", "done", "stopped"];
   function renderTimeline(tl) {
     var rows = list(tl && tl.rows);
-    if (!tl || !rows.length) { paint($("timeline"), ""); paint($("timeLegend"), ""); return; }
+    if (!tl || !rows.length) {
+      paint($("timeline"), ""); paint($("timeLegend"), "");
+      $("timeMore").classList.add("hidden");
+      return;
+    }
     var start = Date.parse(tl.start), end = Date.parse(tl.end) || Date.now();
     if (!(end > start)) end = start + 3600000;
-    var left = 172, top = 34, rowH = 46;
+    var left = 256, top = 34, rowH = 46, titleSize = 12.5;
     // Drawn at real size: shrinking a diagram makes its words unreadable.
     // A narrow window scrolls it sideways instead.
     var plotW = Math.max(360, ($("timeline").clientWidth || 680) - left - 16);
-    var width = left + plotW + 16, height = top + rows.length * rowH + 12;
+    // A long list folds like the other lists; its button stands under the diagram.
+    var whole = unfolded.timeline || rows.length <= FOLD_AT;
+    var shownRows = whole ? rows : rows.slice(0, FOLD_AT);
+    var width = left + plotW + 16, height = top + shownRows.length * rowH + 12;
+    var more = $("timeMore");
+    more.classList.toggle("hidden", whole);
+    if (!whole) more.textContent = tr("page.fold.more", {n: rows.length - FOLD_AT});
     var spanName = function (sp) { return (tl.span_text || {})[sp.kind] || sp.text || sp.kind; };
     var at = function (iso) {
       var t = Date.parse(iso);
@@ -579,7 +636,7 @@
         '<text class="tick" x="' + x + '" y="' + (top - 10) + '" text-anchor="' + (i === 0 ? "start" : i === 4 ? "end" : "middle") + '">' +
         fmtClock(new Date(ts).toISOString()) + "</text>";
     }
-    var body = rows.map(function (row, index) {
+    var body = shownRows.map(function (row, index) {
       var y = top + index * rowH;
       var spans = list(row.spans).map(function (sp) {
         var x1 = at(sp.from), x2 = Math.max(at(sp.to), x1 + 3);
@@ -598,7 +655,7 @@
       return '<g class="trow" data-task="' + esc(row.id) + '" role="button" tabindex="0" aria-label="' + esc(row.title + ", " + row.state) + '">' +
         '<rect class="hit" x="0" y="' + y + '" width="' + width + '" height="' + rowH + '"/>' +
         '<text class="row-title" x="12" y="' + (y + 18) + '"><title>' + esc(row.title) + "</title>" +
-        esc(shorten(row.title, 26)) + "</text>" +
+        esc(fitTitle(row.title, left, titleSize)) + "</text>" +
         '<text class="row-state" x="12" y="' + (y + 34) + '">' + esc(row.state) + "</text>" + spans + marks +
         // What is not drawn is said: the marks of a long history are counted.
         (Number(row.marks_more) > 0 ? '<text class="row-more" x="' + (width - 12) + '" y="' + (y + 34) +
@@ -608,8 +665,8 @@
     $("timeline").setAttribute("width", width);
     $("timeline").setAttribute("height", height);
     paint($("timeline"), axis + body);
-    var present = {};
-    rows.forEach(function (row) { row.spans.forEach(function (sp) { present[sp.kind] = true; }); });
+    var present = {};   // the legend explains what is drawn: the rows that are shown
+    shownRows.forEach(function (row) { list(row.spans).forEach(function (sp) { present[sp.kind] = true; }); });
     paint($("timeLegend"), SPAN_ORDER.filter(function (kind) { return present[kind]; }).map(function (kind) {
       return '<span class="legend-item"><i class="swatch ' + esc(kind) + '"></i>' + esc(tl.span_text[kind] || kind) + "</span>";
     }).join("") + '<span class="legend-item"><i class="swatch mark"></i>' + esc(tr("page.timeline.event")) + "</span>");

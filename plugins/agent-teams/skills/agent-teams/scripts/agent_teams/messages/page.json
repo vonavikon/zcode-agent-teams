@@ -287,6 +287,10 @@
     "en": "Show earlier",
     "ru": "Показать раньше"
   },
+  "page.fold.more": {
+    "en": "Show {n} more",
+    "ru": "Показать ещё {n}"
+  },
   "page.feed.empty_filtered": {
     "en": "No events match these conditions.",
     "ru": "По этим условиям событий нет."

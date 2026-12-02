@@ -504,7 +504,11 @@ class TestSwitches:
         # A quiet team (same last event) is still redrawn for the new level.
         assert out["advancedWrites"] == 2
         assert out["advancedTechShown"] >= 2
-        assert "task_id: a" in out["advancedPlan"] and "branch: x/y" in out["advancedPlan"]
+        # The key and the value of a field are two colours.
+        assert '<span class="k">task_id:</span> a\n<span class="k">branch:</span> x/y' in out["advancedPlan"]
+        css = (DASH / "app.css").read_text(encoding="utf-8")
+        assert re.search(r"\.tech \{[^}]*color: var\(--text-2\)", css)
+        assert re.search(r"\.tech \.k \{ color: var\(--text\); \}", css)
         assert out["simpleAgainFetch"].endswith("level=simple")
         assert "hash" not in out["simpleFeed"]
 
@@ -798,6 +802,76 @@ class TestTheTimeline:
     def test_a_row_opens_its_stage(self):
         steps = acted([["trow", "a"]], [self.timed(), self.timed()])
         assert steps[1]["sheetTitle"] == "Собрать отчёт" and "История этапа" in steps[1]["sheet"]
+
+    def test_the_name_of_a_row_is_fitted_to_the_width_of_its_column(self):
+        """The column of names is wide, and a name is cut by the width of
+        its letters, not by a number of them: a Russian name and an English
+        one each keep what fits, to the letter where the room ends; where
+        only a letter or two of the next word would stay, the name ends at
+        the word before it. The whole name stays in the hint of the row
+        (the owner's decision of 2 December)."""
+        titles = ["Собрать данные за квартал и сравнить с прошлым",       # 47 letters
+                  "Collect the data of the quarter and compare it with the last one",
+                  "Собрать все данные за квартал и сравнить с прошлым",  # one letter of the next word would stay
+                  "Collect the data of the quarter, then compare it",
+                  "Собрать отчёт"]                                      # fits whole
+        rows = [{"id": chr(97 + i), "title": title, "state": "В работе", "kind": "busy",
+                 "spans": [], "marks": []} for i, title in enumerate(titles)]
+        snap = snapshot(timeline={"start": "2026-11-25T09:00:00.000Z", "end": "2026-11-25T10:00:00.000Z",
+                                  "rows": rows, "span_text": {}})
+        tl = run("render", [snap])["dom"]["timeline"]["html"]
+        names = re.findall(r'<text class="row-title" x="12" y="\d+"><title>[^<]*</title>([^<]*)</text>', tl)
+        assert names == ["Собрать данные за квартал и срав…",
+                         "Collect the data of the quarter and com…",
+                         "Собрать все данные за квартал…",
+                         "Collect the data of the quarter, then…",
+                         "Собрать отчёт"]
+        # A Russian name keeps more than the 25 letters every name was cut at before.
+        assert len(names[0]) > 26 and len(names[1]) > 26
+        # The plot starts after the wide column of names.
+        assert 'x1="256"' in tl
+        for title in titles:
+            assert "<title>" + title + "</title>" in tl
+
+
+class TestLongLists:
+    """A list longer than twenty rows shows its first twenty rows and a
+    button with the number of the rest; one click opens the rest, and it
+    stays open through a refresh (the owner's decision of 2 December)."""
+
+    def crowded(self) -> dict:
+        tasks = [task(chr(97 + i), title=f"Этап {i + 1}") for i in range(25)]
+        agents = [agent(name=f"AI-работник {i + 1}") for i in range(23)]
+        attention = [{"kind": "blocked", "task": "a", "title": f"Этап {i + 1} ждёт решения",
+                      "icon": "alert", "what": "что", "why": "почему", "tried": "пробовано",
+                      "action": "сделайте", "if_nothing": "иначе"} for i in range(21)]
+        rows = [{"id": chr(97 + i), "title": f"Этап {i + 1}", "state": "В работе", "kind": "busy",
+                 "spans": [], "marks": []} for i in range(27)]
+        return snapshot(tasks=tasks, agents=agents, attention=attention,
+                        timeline={"start": "2026-11-25T09:00:00.000Z", "end": "2026-11-25T10:00:00.000Z",
+                                  "rows": rows, "span_text": {}})
+
+    def test_a_short_list_has_no_button(self):
+        assert "data-more" not in markup(run("render", [snapshot()]))
+
+    def test_twenty_rows_and_a_button_with_the_number_of_the_rest(self):
+        out = run("fold", [self.crowded(), self.crowded()])
+        before = out["before"]
+        assert (before["now"], before["team"], before["plan"], before["attention"], before["timeline"]) \
+            == (20, 20, 20, 20, 20)
+        assert sorted(before["buttons"]) == [["attList", "Показать ещё 1"], ["nowList", "Показать ещё 5"],
+                                             ["planList", "Показать ещё 5"], ["teamList", "Показать ещё 3"]]
+        assert before["timeMore"] == [False, "Показать ещё 7"]
+        assert before["attCount"] == "21"          # the count is of everything, not of what is shown
+        after = out["afterPlan"]
+        assert after["plan"] == 25 and [b for b in after["buttons"] if b[0] == "planList"] == []
+        assert after["now"] == 20 and after["timeline"] == 20 and after["timeMore"] == before["timeMore"]
+        assert out["afterPoll"]["plan"] == 25      # a refresh does not fold it back
+        assert out["afterPoll"]["now"] == 20       # and opens nothing else
+        everything = out["afterAll"]
+        assert (everything["now"], everything["team"], everything["plan"],
+                everything["attention"], everything["timeline"]) == (25, 23, 25, 21, 27)
+        assert everything["buttons"] == [] and everything["timeMore"][0] is True
 
 
 class TestWhatNeedsTheOwner:

@@ -467,6 +467,31 @@ async function main() {
       else if (kind === "poll") { await poll(); }
       record(step.join(" "));
     }
+  } else if (scenario === "fold") {
+    /* A list longer than twenty rows shows its first twenty and a button
+       with the number of the rest; the reader opens the rest, and it
+       stays open through a refresh (the owner's decision of 2 December). */
+    const counts = () => ({
+      now: (state.html.nowList.match(/<article/g) || []).length,
+      team: (state.html.teamList.match(/<article/g) || []).length,
+      plan: (state.html.planList.match(/class="stage /g) || []).length,
+      attention: (state.html.attList.match(/<article/g) || []).length,
+      timeline: (state.html.timeline.match(/class="trow"/g) || []).length,
+      buttons: Array.from(written().matchAll(/data-more="([^"]+)">([^<]*)</g), (m) => [m[1], m[2]]),
+      timeMore: [(state.classes.timeMore || []).includes("hidden"), state.text.timeMore],
+      attCount: state.text.attCount,
+    });
+    // A press on a button of a list reaches the page as a click on the document.
+    const press = (id) => docListeners.click({ target: { closest: (sel) => (sel === "[data-more]" ? { getAttribute: () => id } : null) } });
+    out.before = counts();
+    press("planList");
+    await settle();
+    out.afterPlan = counts();
+    await poll();                          // the world moved on: the plan stays open
+    out.afterPoll = counts();
+    for (const id of ["nowList", "teamList", "attList", "timeline"]) press(id);
+    await settle();
+    out.afterAll = counts();
   } else if (scenario === "timers") {
     state.timerTexts.length = 0;
     state.now += 65_000;                 // a little over a minute passes
