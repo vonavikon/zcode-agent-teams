@@ -718,7 +718,7 @@ words at a third of their size.)
 A row per stage (46px high, the whole of it one target: an invisible
 plate answers the pointer between the letters and the bars): the title
 (12.5px 500) in a column of names as wide as the card can give, from
-172 to 256px (the plot keeps at least 300px, and the diagram needs no
+172 to 256px (the plot keeps at least 280px, and the diagram needs no
 sideways scroll on a desktop window), cut where the room of the column
 ends, by the width of the letters (a Cyrillic letter, a capital and a
 wide letter are not of one width; in the browser the name is measured
