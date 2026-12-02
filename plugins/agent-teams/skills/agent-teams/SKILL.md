@@ -172,7 +172,10 @@ Mailbox: `message`, `read`. Board: `ui [--host] [--port] [--open]
 Starting from the owner's words: `plan --brief FILE` (answers a
 document, exits 1 while something is to ask or to fix), `init --brief
 FILE`.
-All commands take `--project-root` and `--json`.
+All commands take `--project-root` and `--json`. The words of a
+command, of the board and of the report are English; `init`, `plan`,
+`report` and `status` take `--lang ru` for Russian, the board takes
+`?lang=ru` in its address or the field in its header (`docs/i18n.md`).
 
 `team.py budget` without the lead token shows the limits, the known
 spend and the state (no budget, within, warning, limit reached) as the

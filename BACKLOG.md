@@ -1,5 +1,25 @@
 # Backlog
 
+## Done after the polish pass: two languages, and three decisions of the owner (2026-12-02)
+
+- One dictionary for every word of the product
+  (`agent_teams/messages/`, `docs/i18n.md`): the board, the report, the
+  brief and the answers of the engine. The board opens in English and a
+  field in the header switches it to Russian; the choice is remembered
+  and every request names it. The command line takes `--lang`
+  (`init`, `plan`, `report`, `status`), the board `?lang=` in its
+  address.
+- A test keeps the page and the five modules that speak free of any
+  word outside the dictionary; a real team driven through the engine is
+  shown by the page in English without one Russian letter.
+- A list longer than twenty rows (the plan, the specialists, what needs
+  attention, what happens now, the timeline) shows its first twenty and
+  a button with the number of the rest; one click opens the rest.
+- The column of names of the timeline is 256px (it was 172), and a name
+  is cut by the width of its letters, not after 26 signs of any
+  alphabet.
+- In the technical block the key of a field is Ink and its value Slate.
+
 ## Done after v2.1.0a5: the polish pass (2026-11-27)
 
 The look of the board and of the report, with the Impeccable plugin, in
@@ -126,10 +146,6 @@ Open after this milestone:
 - The session with five people (20): the owner's.
 - The visual system is recorded in `DESIGN.md` and the product in
   `PRODUCT.md`; the polish pass is done (see above).
-- English is the primary language of the product (the owner,
-  2026-11-26); the board and the report are in Russian today. Moving
-  their texts into English, with the strings in one dictionary, is work
-  without a date.
 - The page's blocks are rewritten as a whole when their markup changes;
   a stage list that changes in one row is rewritten entirely. At a
   hundred stages it costs about 200 ms, well inside the target; a finer
@@ -304,13 +320,9 @@ Found on the way:
 - The comparison of 1, 2, 3 and 5 executors (v2.1 spec 19) has its
   machinery and no campaign yet: it needs real runs of one declared
   set. Until then the card says there is nothing to compare.
-- The technical block under each card is a plain dump of the fields.
-  Readable enough for a technical reader; a table would be kinder.
-- The texts of the board are Russian, in a repository whose rule is
-  technical English with READMEs in five languages. For the alpha that
-  is the language of its first users; before a stable 2.1.0 the strings
-  should move out of the code into a dictionary with English as the
-  base. The owner decides.
+- The technical block under each card is one line per field, the key
+  and the value in two colours since 2026-12-02. Readable enough for a
+  technical reader; a table would be kinder.
 - The board has no authentication and binds to loopback by design. An
   owner who is not at the machine needs a proxy with authentication in
   front of it; not built.

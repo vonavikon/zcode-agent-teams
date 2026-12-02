@@ -385,8 +385,9 @@ On a phone the page is one column; the header stays two short rows (the
 name with the goal, then the state with the mode and the theme) because
 it is sticky and a taller one hid a quarter of the screen.
 
-The texts of the board are Russian today; localization is an open
-decision (BACKLOG).
+The texts of the board come from one dictionary: the board opens in
+English and a field in its header switches it to Russian; the words of
+the server follow the request (`?lang=`, `docs/i18n.md`, 2026-12-02).
 
 The card of actions (v2.1 spec 17, section 20) offers what the engine
 would accept right now, in words, and asks for a yes where there are
