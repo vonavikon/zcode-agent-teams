@@ -15,6 +15,25 @@
 - `invalid or stale execution token` - submit/heartbeat needs the token
   printed by the CURRENT claim; after a release and a new claim the old
   token is void by design.
+- The specialist's token is lost, but its work is committed in its
+  workspace - the lead hands it over:
+  `team.py submit --team <id> --task <tid> --lead-token <tok> --reason "<why>"`.
+  The same rules hold (a clean worktree, a HEAD on the task's base);
+  the journal says for whom and why. Nothing to hand over (no commit):
+  `recover`, a new claim, and the work is redone.
+- `Quality Gate override: the result is empty` - the submission changes
+  no file while the task declared `files_write`. The executor commits
+  real work and submits again (the same token stays valid); if the
+  stage is not needed after all, `cancel` it.
+- `No module named ...` or `command not found` in a criterion - it ran
+  with the interpreter of the engine (first on PATH, named by
+  `$AGENT_TEAMS_PYTHON`). Start the engine from the environment where
+  the tool is installed, or name that interpreter in the criterion:
+  `"$AGENT_TEAMS_PYTHON" -m pytest ...`.
+- `team ... is not in work ...; there is nothing to stop` from `abort` -
+  the run is finished or already stopped. `nothing to stop` - every
+  task is finished: `integrate` instead. A stopped team is not resumed;
+  build it again to go on.
 - `this command requires --lead-token` / `invalid lead token` - the lead
   token is printed once by init and stored hashed; if lost, there is no
   recovery path by design: start a new run or a new team.
