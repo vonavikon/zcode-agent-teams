@@ -58,9 +58,15 @@ specification. When a specification exists already, start at step 3.
      It is audited, and the board shows it as a manual acceptance,
      never as a passed check.
    - FAIL -> `... --verdict fail --feedback "<what exactly>" --lead-token <tok>`
-   A failed required machine criterion or a write outside `files_write`
-   overrides PASS into FAIL automatically. The second failed round (by
-   default) blocks the task: `release` it or handle it yourself.
+   A failed required machine criterion, a write outside `files_write`
+   or an empty result (a submission that changes no file while the task
+   declared `files_write`) overrides PASS into FAIL automatically. The
+   second failed round (by default) blocks the task: `release` it or
+   handle it yourself.
+   A specialist that committed its work and was lost (it crashed, or
+   the provider refused it): hand the result over yourself, with the
+   reason that goes into the journal:
+   `team.py submit --team <id> --task <tid> --lead-token <tok> --reason "<why>"`.
 7. **Integrate**: `team.py integrate --team <id> --lead-token <tok> [--check CMD] [--apply]`
    merges the accepted branches, runs the integration check, refuses to
    finish the run on conflicts or regressions.
@@ -85,7 +91,9 @@ specification. When a specification exists already, start at step 3.
    The token stays in the memory of that process; the page never sees
    it. The card "Что можно сделать" then offers what the engine would
    accept right now: put the team on pause and take it off, allow one
-   more attempt of a blocked stage, cancel a stage, ask you to check a
+   more attempt of a blocked stage, cancel a stage, stop the whole team
+   (every stage not finished is cancelled; what passed the gate can
+   still be merged; a stopped team is not resumed), ask you to check a
    result (you will find the request with `team.py read --for lead`),
    integrate, apply, raise the budget. The owner confirms what has
    consequences. Start it this way only at the owner's own machine: the
@@ -140,7 +148,11 @@ the board shows them to the owner as they are, so write them for the
 owner, not for the engine.
 
 Acceptance types: `test`, `file_check`, `security_check` (each requires a
-`verification` shell command the engine runs in the task workspace),
+`verification` shell command the engine runs in the task workspace, in
+the environment of this engine: `python` is the interpreter the engine
+was started from, also named by `$AGENT_TEAMS_PYTHON`; a test that
+existed before the task proves nothing about it, so make the criterion
+prove the new file first: `test -f reports/security.md && python -m doctest reports/security.md`),
 `code_review`, `documentation`, `manual` (human or verifier judgement).
 Plain strings are still accepted as manual criteria.
 
@@ -157,9 +169,11 @@ the comparison is worth nothing.
 ## Commands (team.py)
 
 Lifecycle: `init` (from `--tasks` or from `--brief`), `claim --by`,
-`submit --token`, `verify --verdict --lead-token`, `release`, `cancel`,
-`recover`, `heartbeat`, `pause --lead-token [--reason]`,
-`resume --lead-token`.
+`submit --token` (the specialist) or `submit --lead-token --reason`
+(the lead, for a specialist whose token was lost),
+`verify --verdict --lead-token`, `release`, `cancel`,
+`abort --lead-token [--reason]` (the whole team), `recover`,
+`heartbeat`, `pause --lead-token [--reason]`, `resume --lead-token`.
 Inspection: `status`, `inspect`, `graph`, `agents`, `logs`, `diff`,
 `workspace`, `plan`.
 Economics: `tokens`, `usage --notification FILE`, `cost`, `metrics`,

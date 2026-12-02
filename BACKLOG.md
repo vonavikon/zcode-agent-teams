@@ -1,5 +1,42 @@
 # Backlog
 
+## Done in 2.1.0a6: five engine defects from a real team (2026-12-03)
+
+Found on 2026-11-25 by driving the engine as a lead; each one cost
+real time or produced a wrong verdict.
+
+- An empty result is not a result. An isolated-mode submission that
+  changes no file while the task declared `files_write` (the case: a
+  criterion that existed before the task passed on a hand-over pinned
+  to the base, and the lead accepted it by decision) is said by the
+  submit (`empty: true`, a warning), named in the feed, and the gate
+  overrides a PASS into a FAIL without running the criteria. The lead's
+  override does not bypass it. A task with no `files_write` (a review,
+  a research) is not judged so.
+- A task branch is named after the run too:
+  `agent-teams/<team>/<task>/a<attempt>-<run id>`. A team built again
+  under the same name starts clean; stale registrations of worktrees
+  are pruned before a new one is added.
+- The lead can hand a result over for a specialist whose execution
+  token was lost: `submit --task <tid> --lead-token <tok> --reason
+  "<why>"`. The committed work goes to the gate as it stands, under
+  the lead's authority; the journal and the feed name the specialist
+  and the reason.
+- A team can be stopped as a whole: `abort --lead-token [--reason]`
+  and the board's "Stop the team". Every stage not finished is
+  cancelled as `cancel` does it (one in work is fenced, its specialist
+  set free), the run is closed as `aborted`, the header says
+  "Stopped". What passed the gate before can still be merged; a
+  stopped team is not resumed, it is built again. (Half of this
+  defect was closed in 2.1.0a5: `cancel` of a stage in work.)
+- Machine criteria and the integration check run in the environment of
+  the engine: its interpreter is first on PATH and named by
+  `AGENT_TEAMS_PYTHON`, so `python -m pytest` uses the environment the
+  engine was started from. A check that fails for a missing module or
+  tool ends with a line saying which interpreter ran it. The rule for
+  a criterion stays: prove the new file exists before running tests
+  that existed before the task.
+
 ## Done after the polish pass: two languages, and three decisions of the owner (2026-12-02)
 
 - One dictionary for every word of the product
@@ -349,37 +386,6 @@ Found on the way:
     decision (with `override`) and then the transition (without);
   - recovery of a lost executor writes `task_blocked` and releases the
     task in the same step.
-
-## Engine defects found while running a real team (2026-11-25)
-
-Found by driving the engine as a lead during the v2.1 Milestone 1 run.
-Each one cost real time or produced a wrong verdict.
-
-- A weak machine criterion can accept an EMPTY snapshot. The criterion
-  `pytest tests/unit/test_storage_migration.py` existed before the task,
-  so it passed on a submission pinned to the run base with no work in it;
-  the lead override then completed the task. A criterion must prove the
-  new artefact exists in the snapshot (`test -f <new file> && ...`)
-  before running tests. The engine cannot know what "new" means, so this
-  is a documentation and template rule, plus a possible warning when
-  `changed_files` is empty on a submit that is not a shared-mode task.
-- Task branches are named after the team, not the run
-  (`agent-teams/<team>/<task>/a<n>`). Rebuilding a team with the same
-  name reuses the old branches, and a new attempt silently starts from
-  the previous team's work. Branch names should include the run id.
-- A lead cannot submit on behalf of an executor whose execution token was
-  lost (the agent crashed or hit the provider rate limit). The only path
-  is recover, a new claim and carrying the commit into the new worktree
-  by hand. A lead-side `submit --for <task>` with an audited reason would
-  make this a first-class operation.
-- There is no way to abort a team. `cancel` is allowed only from
-  `pending`, so tasks that are in progress or awaiting verification when
-  the lead decides to stop cannot be closed through the engine.
-- Machine criteria run with the system `python3` from PATH. On a machine
-  where pytest is not installed there (Homebrew Python is PEP 668
-  managed), a `python -m pytest` criterion fails with exit 1, and the
-  lead override does not bypass it. Criteria should name their
-  interpreter or the engine should expose the interpreter it runs under.
 
 ## Done in the production hardening (2026-11-24, v1.1.0 - v2.0.0)
 

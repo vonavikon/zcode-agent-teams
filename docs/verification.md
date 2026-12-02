@@ -20,10 +20,15 @@ cannot prove the author was independent.
 
 The engine runs every command-backed criterion itself (`test`,
 `file_check`, `security_check` types) in the task workspace with a 120 s
-timeout. Verdict computation:
+timeout, in the environment of the engine: its interpreter is named by
+`AGENT_TEAMS_PYTHON` and its folder is first on PATH, so `python` in a
+criterion is the interpreter the engine was started from. Verdict
+computation:
 
-- a required criterion that failed, or a write-set violation recorded at
-  submit, overrides a PASS into a FAIL with explicit feedback
+- a required criterion that failed, a write-set violation recorded at
+  submit, or an empty result (an isolated-mode submission that changes
+  no file while the task declared `files_write`; the criteria are not
+  run on it) overrides a PASS into a FAIL with explicit feedback
   ("Quality Gate override: ..."),
 - a FAIL below `max_verification_failures` returns the task to
   `in_progress` with feedback in the executor's mailbox; the execution
@@ -31,6 +36,10 @@ timeout. Verdict computation:
 - a FAIL at the limit blocks the task (`ROUND LIMIT` message); the lead
   decides: `release` (fresh verification cycle, execution retry limit
   applies), redo manually, or `cancel`,
+- a specialist that committed its work and was lost (the agent crashed,
+  the provider refused it): the lead hands the result over with
+  `submit --task <tid> --lead-token <tok> --reason "<why>"`. The reason
+  goes into the journal next to the specialist's name.
 - every attempt stores the full criterion report in
   `verification_attempts`.
 

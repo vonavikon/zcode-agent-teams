@@ -77,8 +77,9 @@ neighbouring product cannot copy truthfully:
 - The board: `team.py ui --team <id>` opens a local page at
   127.0.0.1 while the team works. Started with the lead's authority, the
   owner can act from it: pause and resume, allow one more attempt of a
-  stage, cancel a stage, ask the lead for a check, integrate, apply,
-  raise the budget; download the report.
+  stage, cancel a stage, stop the whole team (what was accepted can
+  still be merged), ask the lead for a check, integrate, apply, raise
+  the budget; download the report.
 - The report: one self-contained HTML file with twelve sections, fit to
   show to a manager or a customer; it opens after the engine has
   finished.
@@ -152,7 +153,7 @@ Explicitly undecided or pending (record, do not invent):
   with stages and no subtasks; "approve the final result" as the apply
   step; a line diff only in the command line.
 - **Version 2.1.0** waits for the session with people; the releases so
-  far are 2.1.0a1 to 2.1.0a5.
+  far are 2.1.0a1 to 2.1.0a6.
 
 ## Brand Commitments
 

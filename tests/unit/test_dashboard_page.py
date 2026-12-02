@@ -229,10 +229,31 @@ class TestItSpeaksInWholeWords:
          "Команда работает. 5 задач в работе."),
         ({"done": 0, "active": 0, "needs_attention": 0, "total": 8, "percent": 0},
          "Задачи в очереди, исполнители скоро приступят."),
+        # A stopped team is never "all done", whatever is left of its plan.
+        ({"done": 1, "active": 0, "needs_attention": 0, "cancelled": 4, "stopped": True,
+          "total": 5, "percent": 20},
+         "Команда остановлена. Этапов принято: 1 из 5, снято: 4."),
+        ({"done": 0, "active": 0, "needs_attention": 0, "cancelled": 3, "stopped": True,
+          "total": 3, "percent": 0},
+         "Команда остановлена. Этапов принято: 0 из 3, снято: 3."),
     ])
     def test_the_story_follows_the_situation(self, progress, story):
         out = run("render", [snapshot(progress=progress)])
         assert out["dom"]["storyLine"]["text"] == story
+
+    def test_a_stopped_team_shows_what_was_cancelled_in_its_counters(self):
+        stopped = {"done": 1, "active": 0, "needs_attention": 0, "cancelled": 4, "stopped": True,
+                   "total": 5, "percent": 20}
+        out = run("render", [snapshot(progress=stopped)])
+        dom = out["dom"]
+        assert dom["ringPct"]["text"] == "20%"
+        assert 'Снято <b>4</b>' in dom["counters"]["html"]
+        assert 'Завершено <b>1</b> из 5' in dom["counters"]["html"]
+        # A stage cancelled one by one is not shown in the counters, as before.
+        running = dict(stopped, stopped=False, cancelled=0, total=1, percent=100)
+        plain = run("render", [snapshot(progress=running)])["dom"]
+        assert "Снято" not in plain["counters"]["html"]
+        assert plain["storyLine"]["text"] == "Все задачи выполнены. Результат проверен и готов."
 
     def test_the_header_names_the_project_its_goal_and_when_it_began(self):
         dom = run("render", [snapshot()])["dom"]
@@ -1433,6 +1454,19 @@ class TestTheActionsCard:
         assert yes["result"] == "Пауза поставлена: новые задачи не начинаются."
         assert yes["snapshots"] == ran["start"]["snapshots"] + 1   # the state is read again at once
         assert yes["header"] == "Пауза" and "attention" in yes["dot"]
+
+    def test_stopping_the_team_asks_first_and_is_said_in_so_many_words(self):
+        actions = [{"key": "abort", "task": None, "label": "Остановить команду",
+                    "confirm": "Все незавершённые этапы будут отменены."}]
+        no, yes = self.run_control([["confirm", False], ["press", "abort"],
+                                    ["confirm", True], ["press", "abort"]], actions=actions)["presses"]
+        buttons = self.run_control([], actions=actions)["start"]["buttons"]
+        assert 'class="action danger" data-action="abort" data-task=""' in buttons
+        assert 'data-confirm="Все незавершённые этапы будут отменены."' in buttons
+        assert no["posts"] == []
+        assert yes["posts"] == [{"action": "abort", "confirm": True}]
+        assert yes["result"] == "Команда остановлена: все незавершённые этапы отменены."
+        assert "bad" not in yes["resultCls"]
 
     def test_a_number_is_asked_for_and_checked(self):
         nothing, typed, wrong = self.run_control(

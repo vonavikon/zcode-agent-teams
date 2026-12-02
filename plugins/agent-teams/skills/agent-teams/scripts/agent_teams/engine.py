@@ -47,6 +47,11 @@ from .validation import (NAME_RE, normalize_acceptance, topological_order,
 
 TEAMS_DIR = ".agent-teams"
 
+# A run that is over: nothing new starts in it. "finished" is the run
+# that reached its result; "aborted" is the one the lead stopped
+# (op_abort), which keeps the results that were accepted before.
+_RUN_CLOSED = frozenset({"finished", "aborted"})
+
 
 # ---------------------------------------------------------------- helpers
 
@@ -90,7 +95,7 @@ def _current_run(store: Store, team_id: str, *, create: bool = False) -> dict | 
     runs = store.all(
         "SELECT * FROM runs WHERE team_id = ? ORDER BY number DESC LIMIT 1",
         (team_id,))
-    if runs and runs[0]["status"] != "finished":
+    if runs and runs[0]["status"] not in _RUN_CLOSED:
         return runs[0]
     if not create:
         return runs[0] if runs else None
@@ -430,8 +435,10 @@ def op_claim(root: Path, team: str, task_id: str, by: str) -> dict:
                                      dep_base, team_row.get("base_commit"),
                                      by=by)
                 start = _attempt_start(project_root, task, base)
+            run = _current_run(store, team)
             workspace = _prepare_workspace(root, d, team, task, config,
-                                           base=base, start=start)
+                                           base=base, start=start,
+                                           run_id=run["id"])
             with store.transaction():
                 recorded = []
                 token = secrets.token_hex(16)
@@ -441,7 +448,7 @@ def op_claim(root: Path, team: str, task_id: str, by: str) -> dict:
                 statemachine.apply_transition(
                     store.conn, task, statemachine.TaskStatus.IN_PROGRESS,
                     event_type="task_claimed",
-                    run_id=_current_run(store, team)["id"], actor_id=by,
+                    run_id=run["id"], actor_id=by,
                     initiator=statemachine.EXECUTOR, timestamp=ts,
                     metadata={"assignee": task["assignee"]})
                 recorded.append(_last_event(store, team))
@@ -461,7 +468,7 @@ def op_claim(root: Path, team: str, task_id: str, by: str) -> dict:
                                   dependency_base=dep_base)
                     recorded.append(eventlog.append_event(
                         store.conn, event_type="workspace_created", team_id=team,
-                        run_id=_current_run(store, team)["id"], task_id=task_id,
+                        run_id=run["id"], task_id=task_id,
                         actor_id=by,
                         metadata={"branch": workspace.branch, "base": base,
                                   "start": start,
@@ -472,7 +479,7 @@ def op_claim(root: Path, team: str, task_id: str, by: str) -> dict:
                                    heartbeat_at=ts)
                 recorded.append(eventlog.append_event(
                     store.conn, event_type="agent_started", team_id=team,
-                    run_id=_current_run(store, team)["id"], task_id=task_id,
+                    run_id=run["id"], task_id=task_id,
                     actor_id=by, metadata={"attempt": task["attempt"] + 1}))
                 _recorded(store, team, recorded)
                 _refresh_mirrors(store, team)
@@ -645,7 +652,7 @@ def _attempt_start(project_root: Path, task: dict, base: str | None) -> str | No
 
 def _prepare_workspace(root: Path, d: Path, team: str, task: dict,
                        config: dict, *, base: str | None = None,
-                       start: str | None = None):
+                       start: str | None = None, run_id: str | None = None):
     """Create or reuse the task worktree when the team uses isolation.
 
     Runs under the state lock but outside the SQLite transaction: git is
@@ -653,7 +660,8 @@ def _prepare_workspace(root: Path, d: Path, team: str, task: dict,
     the attempt and ``start`` the commit its worktree grows from (the
     base, or the draft of a failed attempt). An orphaned worktree (a
     claim that stopped after git ran) is reused when it sits on
-    ``start``.
+    ``start``. The branch carries the id of the run: a team built again
+    under the same name never finds the branches of the one before it.
     """
     project_root = Path(root).resolve()
     if not _isolated(project_root, config):
@@ -662,7 +670,8 @@ def _prepare_workspace(root: Path, d: Path, team: str, task: dict,
     # (hardening spec 3.3): a fenced-out old executor physically cannot
     # touch the new attempt's directory.
     return _ws.create_workspace(project_root, d, team, task["id"],
-                                start or base, attempt=task["attempt"] + 1)
+                                start or base, attempt=task["attempt"] + 1,
+                                run_id=run_id)
 
 
 # ---------------------------------------------------------------- submit
@@ -688,47 +697,110 @@ def op_submit(root: Path, team: str, task_id: str, by: str, token: str) -> dict:
                 raise PermissionDenied(
                     "invalid or stale execution token (the current attempt's "
                     "token is printed once by claim)")
-
-            submission = _build_submission(store, d, team, task)
-            with store.transaction():
-                recorded = []
-                run_id = _current_run(store, team)["id"]
-                statemachine.apply_transition(
-                    store.conn, task, statemachine.TaskStatus.AWAITING_VERIFICATION,
-                    event_type="task_submitted",
-                    run_id=run_id, actor_id=by,
-                    initiator=statemachine.EXECUTOR, timestamp=now_iso(),
-                    metadata={"submission_id": submission["id"]})
-                recorded.append(_last_event(store, team))
-                store.add_submission({**submission, "run_id": run_id})
-                store.update_task(team, task_id,
-                                  head_commit=submission["commit_sha"],
-                                  metadata={**task.get("metadata", {}),
-                                            "changed_files":
-                                                submission["changed_files"],
-                                            "workspace_violations":
-                                                submission["violations"],
-                                            "submission_id": submission["id"]})
-                if submission["violations"]:
-                    recorded.append(eventlog.append_event(
-                        store.conn, event_type="workspace_conflict",
-                        team_id=team, run_id=run_id, task_id=task_id,
-                        actor_id=by,
-                        metadata={"violations": submission["violations"]}))
-                store.update_agent(team, by, status="waiting_verification",
-                                   current_task=task_id)
-                _recorded(store, team, recorded)
-                _refresh_mirrors(store, team)
-            result = {"task": task_id, "status": "awaiting_verification",
-                      "by": by}
-            if submission["commit_sha"]:
-                result.update(submission_id=submission["id"],
-                              commit_sha=submission["commit_sha"],
-                              changed_files=len(submission["changed_files"]),
-                              write_set_violations=submission["violations"])
-            return result
+            return _submit(store, d, team, task, actor=by,
+                           initiator=statemachine.EXECUTOR)
     finally:
         store.close()
+
+
+def op_submit_for(root: Path, team: str, task_id: str, lead_token: str | None,
+                  reason: str = "") -> dict:
+    """The lead hands over the result of a specialist (spec 6).
+
+    For a specialist whose execution token was lost: the agent crashed,
+    or the provider refused it. The work committed in its worktree goes
+    to the gate as it stands, under the lead's authority, and the journal
+    says for whom and why. The same rules hold as for the specialist's
+    own submit: a clean worktree, a HEAD that descends from the base.
+    """
+    store, d, team_row = _open_team(root, team)
+    try:
+        with StateLock(d, "submit:lead"):
+            _require_lead(team_row, lead_token)
+            if not reason.strip():
+                raise UsageError(
+                    "handing over for a specialist needs --reason: it is "
+                    "written into the journal next to the decision")
+            task = store.get_task(team, task_id)
+            if task is None:
+                raise NotFoundError(f"task not found: {task_id}")
+            if task["status"] != "in_progress" or not task.get("owner"):
+                raise StateRejected(
+                    f"task {task_id} is not in the hands of a specialist "
+                    f"(status={task['status']}, owner={task.get('owner')!r}); "
+                    "there is nothing to hand over for it")
+            return _submit(store, d, team, task, actor="lead",
+                           initiator=statemachine.LEAD,
+                           behalf=task["owner"], reason=reason.strip())
+    finally:
+        store.close()
+
+
+def _submit(store: Store, d: Path, team: str, task: dict, *, actor: str,
+            initiator: str, behalf: str | None = None,
+            reason: str = "") -> dict:
+    """The submission itself, for whoever hands the result over: the
+    specialist (``behalf`` is None) or the lead for it (spec 6)."""
+    task_id = task["id"]
+    submission = _build_submission(store, d, team, task)
+    # An isolated-mode submission that changes no file while the task
+    # promised files is an empty result (spec 9): nothing was delivered.
+    # A task without files_write (a review, a research) is not judged so.
+    empty = bool(submission["commit_sha"]) and bool(task.get("files_write")) \
+        and not submission["changed_files"]
+    with store.transaction():
+        recorded = []
+        run_id = _current_run(store, team)["id"]
+        meta = {"submission_id": submission["id"]}
+        if behalf:
+            meta.update(on_behalf_of=behalf, reason=reason)
+        if empty:
+            meta["empty_result"] = True
+        statemachine.apply_transition(
+            store.conn, task, statemachine.TaskStatus.AWAITING_VERIFICATION,
+            event_type="task_submitted",
+            run_id=run_id, actor_id=actor,
+            initiator=initiator, timestamp=now_iso(),
+            metadata=meta)
+        recorded.append(_last_event(store, team))
+        store.add_submission({**submission, "run_id": run_id})
+        store.update_task(team, task_id,
+                          head_commit=submission["commit_sha"],
+                          metadata={**task.get("metadata", {}),
+                                    "changed_files":
+                                        submission["changed_files"],
+                                    "workspace_violations":
+                                        submission["violations"],
+                                    "submission_id": submission["id"],
+                                    # Always written: a later attempt
+                                    # with work must not inherit "empty".
+                                    "empty_result": empty})
+        if submission["violations"]:
+            recorded.append(eventlog.append_event(
+                store.conn, event_type="workspace_conflict",
+                team_id=team, run_id=run_id, task_id=task_id,
+                actor_id=task["owner"],
+                metadata={"violations": submission["violations"]}))
+        store.update_agent(team, task["owner"], status="waiting_verification",
+                           current_task=task_id)
+        _recorded(store, team, recorded)
+        _refresh_mirrors(store, team)
+    result = {"task": task_id, "status": "awaiting_verification",
+              "by": actor}
+    if behalf:
+        result["on_behalf_of"] = behalf
+    if submission["commit_sha"]:
+        result.update(submission_id=submission["id"],
+                      commit_sha=submission["commit_sha"],
+                      changed_files=len(submission["changed_files"]),
+                      write_set_violations=submission["violations"])
+    if empty:
+        result["empty"] = True
+        result["warning"] = (
+            "the result is empty: the submission changes no file, and the "
+            "task promised " + ", ".join(task["files_write"])
+            + ". The gate refuses a PASS on it until work is delivered.")
+    return result
 
 
 def _build_submission(store: Store, d: Path, team: str, task: dict) -> dict:
@@ -1057,6 +1129,54 @@ def op_release(root: Path, team: str, task_id: str, lead_token: str,
         store.close()
 
 
+def _close_task(store: Store, team: str, task: dict, reason: str,
+                recorded: list) -> bool:
+    """Cancel one task by the lead's decision, inside an open transaction.
+
+    Returns whether the task was in work. Such a task is fenced the way
+    recovery fences a lost executor: its token dies with the transition
+    and its specialist is free for other work. The workspace is left
+    for the caller (``_fence_attempt``): a filesystem move must not sit
+    inside the SQLite critical section.
+    """
+    task_id = task["id"]
+    in_work = task["status"] in ("in_progress", "awaiting_verification")
+    statemachine.apply_transition(
+        store.conn, task, statemachine.TaskStatus.CANCELLED,
+        event_type="task_cancelled",
+        run_id=_current_run(store, team)["id"], actor_id="lead",
+        initiator=statemachine.LEAD, timestamp=now_iso(),
+        reason=reason or "cancelled by the lead")
+    recorded.append(_last_event(store, team))
+    if in_work:
+        # The attempt is dead: its token can submit nothing any more.
+        store.update_task(team, task_id, execution_token_hash=None)
+        agent = store.get_agent(team, task.get("owner") or "")
+        if agent and agent.get("current_task") == task_id:
+            store.update_agent(team, agent["id"], status="idle",
+                               current_task=None)
+    return in_work
+
+
+def _fence_attempt(store: Store, d: Path, team: str, task: dict) -> str | None:
+    """Move the workspace of a cancelled attempt to quarantine: nothing
+    of it is lost, nothing of it is trusted."""
+    from . import workspaces
+
+    if not task.get("workspace_path"):
+        return None
+    # Outside the transaction.
+    fenced = workspaces.quarantine_attempt(d, task["id"], task["attempt"])
+    if fenced is not None:
+        with store.transaction():
+            store.update_task(
+                team, task["id"], workspace_path=None, branch=None,
+                metadata={**task.get("metadata", {}),
+                          "quarantined_at": now_iso(),
+                          "quarantine_dir": str(fenced)})
+    return fenced
+
+
 def op_cancel(root: Path, team: str, task_id: str, lead_token: str,
               reason: str = "") -> dict:
     """Cancel a task (v2.1 spec 17: the owner asks to drop a stage).
@@ -1067,8 +1187,6 @@ def op_cancel(root: Path, team: str, task_id: str, lead_token: str,
     workspace moves to quarantine (nothing of it is lost, nothing of it
     is trusted) and the specialist is free for other work.
     """
-    from . import workspaces
-
     store, d, team_row = _open_team(root, team)
     try:
         with StateLock(d, "cancel:lead"):
@@ -1077,37 +1195,75 @@ def op_cancel(root: Path, team: str, task_id: str, lead_token: str,
                 task = store.get_task(team, task_id)
                 if task is None:
                     raise NotFoundError(f"task not found: {task_id}")
-                in_work = task["status"] in ("in_progress", "awaiting_verification")
-                statemachine.apply_transition(
-                    store.conn, task, statemachine.TaskStatus.CANCELLED,
-                    event_type="task_cancelled",
-                    run_id=_current_run(store, team)["id"], actor_id="lead",
-                    initiator=statemachine.LEAD, timestamp=now_iso(),
-                    reason=reason or "cancelled by the lead")
-                recorded = [_last_event(store, team)]
-                if in_work:
-                    # The attempt is dead: its token can submit nothing any more.
-                    store.update_task(team, task_id, execution_token_hash=None)
-                    agent = store.get_agent(team, task.get("owner") or "")
-                    if agent and agent.get("current_task") == task_id:
-                        store.update_agent(team, agent["id"], status="idle",
-                                           current_task=None)
+                recorded: list[dict] = []
+                in_work = _close_task(store, team, task, reason, recorded)
                 _recorded(store, team, recorded)
                 _refresh_mirrors(store, team)
-            fenced = None
-            if in_work and task.get("workspace_path"):
-                # Outside the transaction: a filesystem move must not sit
-                # inside the SQLite critical section.
-                fenced = workspaces.quarantine_attempt(d, task_id, task["attempt"])
-                if fenced is not None:
-                    with store.transaction():
-                        store.update_task(
-                            team, task_id, workspace_path=None, branch=None,
-                            metadata={**task.get("metadata", {}),
-                                      "quarantined_at": now_iso(),
-                                      "quarantine_dir": str(fenced)})
+            fenced = _fence_attempt(store, d, team, task) if in_work else None
             return {"task": task_id, "status": "cancelled", "fenced": in_work,
                     "quarantine": str(fenced) if fenced else None}
+    finally:
+        store.close()
+
+
+def op_abort(root: Path, team: str, lead_token: str, reason: str = "") -> dict:
+    """Stop the whole team (v2.1 spec 17): one decision for every task.
+
+    Every task that is not finished is cancelled as ``op_cancel`` would
+    cancel it (a task in work is fenced and its specialist set free),
+    and the run is closed as stopped: no claim, no check, no new start.
+    What was accepted stays accepted, and the results that passed the
+    gate can still be merged. To go on with the work the team is built
+    again: a stopped run is not resumed.
+    """
+    store, d, team_row = _open_team(root, team)
+    try:
+        with StateLock(d, "abort:lead"):
+            _require_lead(team_row, lead_token)
+            recorded: list[dict] = []
+            fenced: list[dict] = []
+            with store.transaction():
+                run = _current_run(store, team)
+                if run is None or run["status"] != "active":
+                    raise StateRejected(
+                        f"team {team} is not in work (run status "
+                        f"{(run or {}).get('status')}); there is nothing to stop")
+                note = reason or "stopped by the lead"
+                cancelled: list[str] = []
+                for task in store.list_tasks(team):
+                    if task["status"] in ("completed", "cancelled"):
+                        continue
+                    if _close_task(store, team, task, note, recorded):
+                        fenced.append(task)
+                    cancelled.append(task["id"])
+                if not cancelled:
+                    raise StateRejected(
+                        f"nothing to stop: every task of team {team} is finished; "
+                        "merge the results (integrate) or leave them")
+                # A stopped team is not paused: there is nothing to resume,
+                # and the header must not say both.
+                metadata = dict(run.get("metadata") or {})
+                metadata.pop("paused_at", None)
+                store.update_run(run["id"], status="aborted",
+                                 finished_at=now_iso(), metadata=metadata)
+                # The reason as the lead gave it (empty when none was
+                # given): the reader is told it only when there is one.
+                eventlog.append_event(
+                    store.conn, event_type="team_aborted", team_id=team,
+                    run_id=run["id"], actor_id="lead",
+                    metadata={"reason": reason.strip(), "cancelled": cancelled})
+                recorded.append(_last_event(store, team))
+                _recorded(store, team, recorded)
+                _refresh_mirrors(store, team)
+            quarantined = {}
+            for task in fenced:
+                place = _fence_attempt(store, d, team, task)
+                if place:
+                    quarantined[task["id"]] = str(place)
+            return {"team": team, "status": "aborted", "reason": note,
+                    "cancelled": cancelled,
+                    "fenced": [t["id"] for t in fenced],
+                    "quarantine": quarantined}
     finally:
         store.close()
 
@@ -1189,9 +1345,10 @@ def op_resume(root: Path, team: str, lead_token: str) -> dict:
 # What the owner can ask from the board (v2.1 spec 17), and which of
 # these ask for a confirmation first: their consequences are not undone
 # from the board.
-ACTIONS = ("pause", "resume", "retry", "cancel", "request_check",
+ACTIONS = ("pause", "resume", "retry", "cancel", "request_check", "abort",
            "integrate", "apply", "budget")
-DANGEROUS_ACTIONS = frozenset({"pause", "cancel", "integrate", "apply", "budget"})
+DANGEROUS_ACTIONS = frozenset({"pause", "cancel", "abort", "integrate", "apply",
+                               "budget"})
 
 
 def op_action(root: Path, team: str, action: str, lead_token: str, *,
@@ -1222,6 +1379,9 @@ def op_action(root: Path, team: str, action: str, lead_token: str, *,
         if not task_id:
             raise UsageError("action 'cancel' needs a task")
         result = op_cancel(root, team, task_id, lead_token, reason)
+    elif action == "abort":
+        # The whole team, not a stage: no task is named.
+        result = op_abort(root, team, lead_token, reason)
     elif action == "request_check":
         if not task_id:
             raise UsageError("action 'request_check' needs a task")

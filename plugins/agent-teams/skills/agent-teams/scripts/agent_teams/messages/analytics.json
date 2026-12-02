@@ -298,6 +298,14 @@
     "en": "All the results are accepted. The merge can be started.",
     "ru": "Все результаты приняты. Можно запускать объединение."
   },
+  "analytics.integration.story.stopped_empty": {
+    "en": "The team was stopped before any result was accepted. There is nothing to assemble.",
+    "ru": "Команда остановлена, ни один результат не был принят. Собирать нечего."
+  },
+  "analytics.integration.story.stopped": {
+    "en": "The team is stopped. The results that were accepted ({accepted} of {total} stages) can be assembled into one; the cancelled stages are not in it.",
+    "ru": "Команда остановлена. Принятые результаты ({accepted} из {total} этапов) можно собрать в один; отменённые этапы в него не войдут."
+  },
   "analytics.integration.story.collecting": {
     "en": "Accepted {accepted} of {total} results. The merge starts when all of them are accepted.",
     "ru": "Принято {accepted} из {total} результатов. Объединение начнётся, когда будут приняты все."

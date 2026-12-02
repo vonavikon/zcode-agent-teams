@@ -26,6 +26,11 @@ Layers:
   against a real team: the gate refuses a start, a running executor is
   not stopped, nothing is left behind, the limit can be raised, and the
   command exits with code 2 on `BUDGET_LIMIT`.
+- Five engine defects found while running a real team (2026-12-03):
+  the lead's hand-over for a specialist whose token was lost
+  (`test_submit_for_lead.py`), a check in the environment of the engine
+  and an empty result refused by the gate (`test_quality_gate.py`), a
+  task branch named after the run (`test_workspaces.py`).
 - The eight scenarios of v2.1 spec 22.4, end to end
   (`test_e2e_v21.py`): normal work with five specialists and ten
   stages, a failed check accepted the second time, a lost specialist
@@ -34,7 +39,9 @@ Layers:
   newcomer answered on the board. Each is judged by what the engine did
   and by what the owner sees.
 - Control from the board (`test_control_actions.py`): the pause and its
-  gate, the fencing of a cancelled stage, the one door for the actions,
+  gate, the fencing of a cancelled stage, the stop of the whole team
+  (every stage not finished is closed, the run is "aborted", what was
+  accepted can still be merged), the one door for the actions,
   the server with and without the lead's authority, the origin check,
   the token in no answer, the page's card (confirmations, a number asked
   and checked, what the server answered).

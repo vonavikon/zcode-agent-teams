@@ -73,7 +73,9 @@ TRANSITION_INITIATORS: dict[tuple[TaskStatus, TaskStatus], frozenset[str]] = {
     # spec 17): only the lead may, and the engine fences the attempt.
     (IP, CANCELLED): frozenset({LEAD}),
     (AV, CANCELLED): frozenset({LEAD}),
-    (IP, AV): frozenset({EXECUTOR}),
+    # The lead may hand a result over for a specialist whose token was
+    # lost (engine.op_submit_for); the journal says for whom and why.
+    (IP, AV): frozenset({EXECUTOR, LEAD}),
     (IP, BLOCKED): frozenset({RECOVERY, LEAD}),
     (AV, IP): frozenset({GATE}),
     (AV, DONE): frozenset({GATE}),

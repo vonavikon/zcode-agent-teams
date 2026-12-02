@@ -253,6 +253,7 @@ class TestTheReaderIsToldWhatHappened:
 
     def test_the_story_of_the_team_counts_from_its_tasks(self, team):
         assert snapshot(team["root"], "t")["progress"] == {
+            "cancelled": 0, "stopped": False,
             "done": 1, "active": 1, "needs_attention": 1, "total": 3, "percent": 33}
 
     def test_bookkeeping_is_for_the_technical_reader(self, team):
@@ -626,8 +627,15 @@ class TestComparingTeams:
         claim = engine.op_claim(tmp_path, "t", "c", "w1")
         workspace = Path(claim["workspace"])
         git(workspace, "commit", "-q", "--allow-empty", "-m", "nothing")
-        engine.op_submit(tmp_path, "t", "c", "w1", claim["execution_token"])
-        engine.op_verify(tmp_path, "t", "c", "pass", "", lead, override_reason="demo")
+        handed = engine.op_submit(tmp_path, "t", "c", "w1", claim["execution_token"])
+        assert handed["empty"] is True
+        # Since 2.1.0a6 the gate refuses to accept it (test_quality_gate).
+        # A journal written before that may hold one accepted all the same:
+        # the board still names it, as it does not trust the gate of yesterday.
+        outcome = engine.op_verify(tmp_path, "t", "c", "pass", "", lead, override_reason="demo")
+        assert outcome["status"] == "in_progress"
+        with sqlite3.connect(tmp_path / ".agent-teams" / "t" / "state.db") as conn:
+            conn.execute("UPDATE tasks SET status = 'completed' WHERE id = 'c'")
         snap = snapshot(tmp_path, "t")
         # A pinned hand-over that changed no file is an empty result: the
         # declared files do not stand in for it, and the quality says so.

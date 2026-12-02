@@ -255,7 +255,9 @@ def test_dependency_base_is_recorded_and_deterministic(git_project):
     # after its PASS; only the accepted SHA of a parent may be inherited
     commit_file(Path(claims["b"]["workspace"]), "out/smuggled.md",
                 "not verified\n")
-    branch_b = f"refs/heads/agent-teams/{TEAM}/b/a1"
+    row_b = next(w for w in engine.op_workspace(git_project, TEAM)["workspaces"]
+                 if w["task"] == "b")
+    branch_b = f"refs/heads/{row_b['branch']}"
     assert git(git_project, "rev-parse", branch_b).strip() != shas["b"]
     expected = {}
     for sha in shas.values():

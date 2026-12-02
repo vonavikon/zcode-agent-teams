@@ -8,8 +8,10 @@ completed task is never reopened (start a new task or a new run).
 |---|---|---|
 | pending | in_progress | executor (claim), lead |
 | pending | cancelled | lead |
-| in_progress | awaiting_verification | executor (submit) |
+| in_progress | cancelled | lead (since 2.1.0a5) |
+| in_progress | awaiting_verification | executor (submit), lead (for a specialist whose token was lost, since 2.1.0a6) |
 | in_progress | blocked | recovery, lead |
+| awaiting_verification | cancelled | lead (since 2.1.0a5) |
 | awaiting_verification | in_progress | gate (FAIL below the limit) |
 | awaiting_verification | completed | gate (PASS) |
 | awaiting_verification | blocked | gate (FAIL at the limit) |
@@ -26,7 +28,10 @@ Every transition (`agent_teams/statemachine.py`):
 
 Run statuses (v2.0): active -> integration_running -> (failed ->
 integration_failed | ok -> apply_pending) -> finished; apply is a
-separate command and a failed apply never finishes the run.
+separate command and a failed apply never finishes the run. A run the
+lead stopped is `aborted` (since 2.1.0a6): it is closed like a
+finished one, except that the results accepted before can still be
+integrated.
 
 The verification limit counts failed verdicts immediately: with
 `max_verification_failures: 2` (default) the second FAIL blocks the

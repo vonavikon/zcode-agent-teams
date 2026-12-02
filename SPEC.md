@@ -8,8 +8,8 @@ the mechanism details; when they disagree with this file, this file wins.
 
 | Artifact | Where | Current |
 |---|---|---|
-| Plugin | plugin.json, marketplace.json | 2.1.0a5 |
-| Engine | agent_teams/version.py ENGINE_VERSION | 2.1.0a5 |
+| Plugin | plugin.json, marketplace.json | 2.1.0a6 |
+| Engine | agent_teams/version.py ENGINE_VERSION | 2.1.0a6 |
 | Task specification format | agent_teams/version.py SPEC_VERSION | 1.1 |
 | SQLite schema | storage.SCHEMA_VERSION (PRAGMA user_version) | 4 |
 | Verification report | verification.REPORT_SCHEMA_VERSION | 1.0 |
@@ -78,14 +78,21 @@ blocked, cancelled; completed and cancelled are terminal. Every
 transition checks the edge, the initiator role, guards on the previous
 status, and appends a hash-chained event. The lead may cancel a stage
 that is pending or already in work (since 2.1.0a5, v2.1 spec 17): the
-attempt is fenced as recovery fences a lost executor. Failed verdicts count
-immediately: the Nth failed round blocks the task
+attempt is fenced as recovery fences a lost executor. The lead may also
+hand a result over for a specialist whose execution token was lost
+(in_progress -> awaiting_verification with the lead as the initiator,
+since 2.1.0a6): the event names the specialist and the lead's reason.
+Failed verdicts count immediately: the Nth failed round blocks the task
 (max_verification_failures, default 2). Recovery events (timeout,
 quarantine) are events and attempt records, not task statuses.
 
 Run statuses: active, integration_running, integration_failed,
-apply_pending, finished. A run never claims "finished" until apply (or
-a shared-mode integrate) actually landed.
+apply_pending, finished, aborted. A run never claims "finished" until
+apply (or a shared-mode integrate) actually landed. `aborted` is a run
+the lead stopped (`abort`, since 2.1.0a6): every task that was not
+finished is cancelled as `cancel` would cancel it, and the run is
+closed; the results accepted before can still be integrated, and the
+run is never resumed: to go on, the team is built again.
 
 ## 6. Execution lifecycle
 
@@ -98,7 +105,14 @@ task's last verified checkpoint or the run base, sets the lease.
 heartbeat refreshes activity. submit demands a clean worktree
 (staged/unstaged/untracked rejected with the file list, gitignored
 files exempt) whose HEAD descends from the task base, pins an immutable
-snapshot, and moves to awaiting_verification. recover requeues tasks on
+snapshot, and moves to awaiting_verification. An isolated-mode
+submission that changes no file while the task declared `files_write`
+is an empty result: the submit says so and the gate refuses a PASS on
+it (section 9). The lead can hand a committed result over for a
+specialist whose token was lost, the agent crashed or the provider
+refused it (`submit --lead-token --reason`, since 2.1.0a6): the same
+rules hold as for the specialist's own submit, and the journal names
+the specialist and the lead's reason. recover requeues tasks on
 lease expiry, heartbeat timeout or execution timeout, fences the old
 attempt (dead token, quarantined directory), respecting the restart
 limit; it is idempotent.
@@ -148,8 +162,8 @@ characters are handled correctly.
 
 The engine runs command-backed criteria itself (test, file_check,
 security_check) in the snapshot with a timeout; a failed required
-criterion or a write-set violation overrides any PASS into a FAIL. A
-PASS verdict additionally requires a structured verification report
+criterion, a write-set violation or an empty result overrides any PASS
+into a FAIL. A PASS verdict additionally requires a structured verification report
 (schemas/verification-report.schema.json) validated against the current
 submission: ids, commit SHA, full criterion coverage, evidence with
 file:line for content criteria, verdict consistency. A lead override
@@ -158,6 +172,26 @@ still cannot bypass the machine gate. In shared mode a PASS needs no
 report (there is no snapshot to bind one to), and a reason given there
 is recorded as the same decision. The engine validates reports; it
 cannot prove the author was independent.
+
+The command-backed criteria and the integration check run in the
+environment of the engine (since 2.1.0a6): the interpreter the engine
+runs under is named by `AGENT_TEAMS_PYTHON` and its folder is first on
+PATH, so `python -m pytest` uses the environment the engine was
+started from and not whatever python3 the machine has first. A check
+that fails for a missing module or tool ends with one line saying
+which interpreter ran it and how to name another. A criterion must
+still prove that the new artefact exists in the snapshot
+(`test -f <new file> && ...`) before running tests that existed before
+the task: the engine cannot know what "new" means for a task.
+
+An empty result is an isolated-mode submission that changes no file
+while the task declared `files_write` (since 2.1.0a6). The submit
+returns `empty: true` with a warning, the journal line says it, and
+the gate overrides a PASS into a FAIL without running the criteria:
+on an unchanged base they would pass, and that is how an empty
+snapshot was once accepted. The lead's override does not bypass it.
+A task with no `files_write` (a review, a research) is not judged so:
+an empty result is its normal result.
 
 The engine writes a manual acceptance as two journal events: the
 decision of the lead, then the state change it caused. The second has
@@ -449,14 +483,22 @@ so the board never edits state itself:
 - `retry`: the lead's release of a blocked stage;
 - `cancel`: a stage is closed; one that is in work has its attempt
   fenced (token dead, workspace in quarantine, specialist free);
+- `abort` (since 2.1.0a6): the whole team is stopped in one decision.
+  Every stage that is not finished is cancelled as `cancel` would
+  cancel it and the run is closed as `aborted`; the header says
+  "Stopped", the progress counts every stage (a stopped team is never
+  "all done" over what was left of its plan), and the board offers
+  nothing more to a stopped team, except the merge of the results that
+  were accepted before;
 - `request_check`: the board runs no agent. It leaves the lead a
   message in the team's mailbox;
 - `integrate` and `apply`: the integration gate and the apply, as from
   the command line;
 - `budget`: the lead's budget operation with a new sum.
 
-An action with consequences (`pause`, `cancel`, `integrate`, `apply`,
-`budget`) needs `confirm: true`, and the page asks the owner first. The
+An action with consequences (`pause`, `cancel`, `abort`, `integrate`,
+`apply`, `budget`) needs `confirm: true`, and the page asks the owner
+first. The
 engine decides again when the action is done; a refusal is worded for
 the owner by its kind (the state moved, the budget is spent, the board
 has no authority), and the engine's text reaches the technical reader

@@ -47,6 +47,9 @@ AGENT_STATE = {
 RUN_STATE = {
     "active": {}, "integration_running": {}, "integration_failed": {},
     "apply_pending": {}, "finished": {},
+    # The lead stopped the team (engine.op_abort): nothing is in work,
+    # and what was accepted is kept.
+    "aborted": {},
 }
 
 def run_state_words(status: str) -> dict:
@@ -80,6 +83,7 @@ EVENT_TEXT = {
     "message_sent": "message_sent", "budget_changed": "budget_changed",
     "run_paused": "run_paused", "run_resumed": "run_resumed",
     "lead_token_rotated": "lead_token_rotated", "team_completed": "team_completed",
+    "team_aborted": "team_aborted",
 }
 
 
@@ -118,6 +122,7 @@ _EVENT_MARKS = {
     "run_paused": ("attention", "minus"), "run_resumed": ("normal", "refresh"),
     "lead_token_rotated": ("manual", "refresh"),
     "team_completed": ("done", "check"),
+    "team_aborted": ("attention", "minus"),
 }
 # Bookkeeping that would only repeat the line next to it: one claim writes
 # three events, a usage record is accounting. The advanced level shows all.
@@ -591,6 +596,15 @@ def event_view(event: dict, *, level: str = "simple", titles: dict | None = None
         if meta.get("feedback"):
             item["detail"] += i18n.t("viewmodel.event.blocked_remark",
                                      remark=_remark(meta["feedback"]))
+    # The lead hands a result over for a specialist whose token was lost:
+    # said so, with the reason the lead gave.
+    if etype == "task_submitted" and meta.get("empty_result"):
+        item["detail"] = i18n.t("viewmodel.event.empty_result.detail")
+    if etype == "task_submitted" and meta.get("on_behalf_of"):
+        item["detail"] = i18n.t(
+            "viewmodel.event.submitted_for.detail",
+            name=_actor_name(etype, meta["on_behalf_of"], roles, meta, task_id),
+            reason=str(meta.get("reason") or ""))
     # The same event type can mean different things; metadata tells them
     # apart. A manual acceptance must never read as a passed check.
     if etype in ("verification_passed", "verify_pass") and meta.get("override"):
@@ -604,6 +618,9 @@ def event_view(event: dict, *, level: str = "simple", titles: dict | None = None
         item["detail"] = i18n.t("viewmodel.event.quarantined.detail")
     if etype == "task_released" and actor == "lead":
         item["detail"] = i18n.t("viewmodel.event.released_by_lead.detail")
+    if etype == "team_aborted" and meta.get("reason"):
+        # Why the lead stopped the team, when the lead said it.
+        item["detail"] = str(meta["reason"])
     if etype in ("verification_failed", "verify_fail") and meta.get("feedback"):
         item["detail"] = i18n.t("viewmodel.event.remarks.detail",
                                 remark=_remark(meta["feedback"]))
@@ -738,20 +755,29 @@ def attention_items(tasks: list[dict], run: dict | None, *,
     return items
 
 
-def progress(tasks: list[dict]) -> dict:
+def progress(tasks: list[dict], run_status: str | None = None) -> dict:
     """Overall progress in whole tasks.
 
     Progress is counted over tasks, not over internal operations, so the
     number reflects the volume of user-visible work. Tasks carry equal
     weight: the engine has no size estimate, and a fake one would make
     the percentage look more precise than the data.
+
+    A stage the owner cancelled one by one is not in the way of the
+    rest and is left out of the count. A team the lead stopped is
+    another story (``run_status`` "aborted"): every stage is counted,
+    because "all done, the result is ready" would be a lie about the
+    stages that were cancelled with the stop.
     """
     live = [t for t in tasks if t["status"] != "cancelled"]
+    cancelled = len(tasks) - len(live)
+    stopped = run_status == "aborted"
     done = len([t for t in live if t["status"] == "completed"])
     active = len([t for t in live if t["status"] in ("in_progress", "awaiting_verification")])
     blocked = len([t for t in live if t["status"] == "blocked"])
-    total = len(live)
+    total = len(tasks) if stopped else len(live)
     return {"done": done, "active": active, "needs_attention": blocked,
+            "cancelled": cancelled if stopped else 0, "stopped": stopped,
             "total": total, "percent": round(100 * done / total) if total else 0}
 
 
@@ -821,6 +847,12 @@ def actions_view(tasks: list[dict], *, run: dict | None = None, paused: bool = F
                                         else "viewmodel.action.pause.label"),
                         "confirm": "" if paused
                         else i18n.t("viewmodel.action.pause.confirm")})
+        # The whole team in one decision, next to the pause it is kin to:
+        # offered while there is a stage to stop.
+        if any(t["status"] not in ("completed", "cancelled") for t in tasks):
+            actions.append({"key": "abort", "task": None,
+                            "label": i18n.t("viewmodel.action.abort.label"),
+                            "confirm": i18n.t("viewmodel.action.abort.confirm")})
     for t in tasks:
         title, state = t["title"], t["status"]
         if state == "blocked":
@@ -845,6 +877,11 @@ def actions_view(tasks: list[dict], *, run: dict | None = None, paused: bool = F
         actions.append({"key": "integrate", "task": None,
                         "label": i18n.t("viewmodel.action.integrate_again.label"),
                         "confirm": i18n.t("viewmodel.action.integrate_again.confirm")})
+    elif status == "aborted" and accepted:
+        # A stopped team keeps what passed the check: it can be merged.
+        actions.append({"key": "integrate", "task": None,
+                        "label": i18n.t("viewmodel.action.integrate.label"),
+                        "confirm": i18n.t("viewmodel.action.integrate_stopped.confirm")})
     if status == "apply_pending":
         actions.append({"key": "apply", "task": None,
                         "label": i18n.t("viewmodel.action.apply.label"),

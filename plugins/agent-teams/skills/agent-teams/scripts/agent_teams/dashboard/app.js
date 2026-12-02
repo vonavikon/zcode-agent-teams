@@ -345,7 +345,7 @@
     // markup; everything else goes through esc().
     var done = Number(p.done) || 0, active = Number(p.active) || 0;
     var attention = Number(p.needs_attention) || 0, total = Number(p.total) || 0;
-    var pct = Number(p.percent) || 0, c = 2 * Math.PI * 52;
+    var cancelled = Number(p.cancelled) || 0, pct = Number(p.percent) || 0, c = 2 * Math.PI * 52;
     var bar = $("ringBar");
     bar.style.strokeDasharray = c;
     bar.style.strokeDashoffset = c * (1 - pct / 100);
@@ -355,6 +355,9 @@
     var noun = function (n) { return tr("page.noun.stage", {n: n}); };
     var story;
     if (total === 0) story = tr("page.progress.story.empty");
+    // A team the lead stopped is not "all done": its cancelled stages count.
+    else if (p.stopped === true) story = tr("page.progress.story.team_stopped",
+                                           {done: done, total: total, cancelled: cancelled});
     else if (total && done === total) story = tr("page.progress.story.all_done");
     else if (attention && active) story = attention === 1
       ? tr("page.progress.story.active_one", {n: active, noun: noun(active)})
@@ -370,7 +373,9 @@
         tr("page.progress.of") + " " + total + '</span>' +
       '<span class="counter"><span class="dot busy"></span>' + tr("page.progress.in_work") + ' <b>' + active + '</b></span>' +
       (attention ? '<span class="counter"><span class="dot attention"></span>' + tr("page.progress.needs_attention") +
-        ' <b>' + attention + '</b></span>' : '');
+        ' <b>' + attention + '</b></span>' : '') +
+      (p.stopped === true && cancelled ? '<span class="counter"><span class="dot idle"></span>' +
+        tr("page.progress.cancelled") + ' <b>' + cancelled + '</b></span>' : '');
   }
 
   /* The three checkpoints the engine really records. No percentage is
@@ -1353,7 +1358,7 @@
      server and never in this page. ---- */
   /* What an answer of the engine is called, by the key of the action and
      by the kind of a refusal (page.action.said.*, page.action.not_done.*). */
-  var SAID = ["pause", "resume", "retry", "cancel", "request_check", "apply"];
+  var SAID = ["pause", "resume", "retry", "cancel", "request_check", "abort", "apply"];
   var NOT_DONE = ["state", "budget", "forbidden", "not_found", "origin", "usage"];
   var acting = false;
   function sayAction(text, bad) {
