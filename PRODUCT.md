@@ -165,9 +165,9 @@ Explicitly undecided or pending (record, do not invent):
   of every part, not for a redesign.
 - Primary language: English (owner, 2026-11-26). Since 2026-12-02 every
   word of the board, of the report and of the engine's answers comes
-  from one dictionary: the board opens in English, a field in the
-  header switches it to Russian, and the choice is remembered
-  (`docs/i18n.md`).
+  from one dictionary: the board opens in English (or in the language
+  its address names), a field in the header switches it to Russian, and
+  the choice is remembered and written into the address (`docs/i18n.md`).
 
 ## Evidence on Hand
 

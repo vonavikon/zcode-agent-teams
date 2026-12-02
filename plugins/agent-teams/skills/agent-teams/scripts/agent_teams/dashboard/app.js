@@ -28,7 +28,9 @@
   }
   var store = { mode: readPref("at.mode", "simple"),
                 theme: readPref("at.theme", prefersDark ? "dark" : "light"),
-                lang: readPref("at.lang", WORDS.default),
+                // The language of the address wins over the remembered one:
+                // a link carries its language.
+                lang: params.get("lang") || readPref("at.lang", WORDS.default),
                 control: false };      // whether the owner can act (never persisted)
   if (WORDS.langs.indexOf(store.lang) < 0) store.lang = WORDS.default;
   function api() { return "?team=" + encodeURIComponent(TEAM) + "&lang=" + encodeURIComponent(store.lang); }
@@ -141,11 +143,11 @@
      is first estimated by its kind (a Cyrillic letter, a capital, a wide
      letter and a thin one are not of one width; the numbers are the
      widths measured in the system font). In a browser the name is then
-     measured in its real font (measureTitles) and cut further where the
-     font is wider than the estimate. What does not fit ends with an
-     ellipsis; where only a letter or two of the next word would stay,
-     the name ends at the word before it. The whole name stays in the
-     hint of the row. */
+     measured in its real font, from the whole name (measureTitles), and
+     the real font decides: the estimate is what the fake page of the
+     tests keeps. What does not fit ends with an ellipsis; where only a
+     letter or two of the next word would stay, the name ends at the word
+     before it. The whole name stays in the hint of the row. */
   var TINY_LETTER = /[ijl]/, THIN_LETTER = /[tfr]/, STOP_SIGN = /[.,:;!|'"()]/,
       WIDE_LETTER = /[mwMW\u0416\u0424\u0428\u0429\u042b\u042e\u041c\u0436\u0444\u0448\u0449\u044b\u044e\u043c]/,
       LATIN_CAPITAL = /[A-Z]/, CYRILLIC_CAPITAL = /[\u0410-\u042f\u0401]/, CYRILLIC_LETTER = /[\u0430-\u044f\u0451]/;
@@ -181,15 +183,22 @@
   function measureTitles(width) {
     var svg = $("timeline");
     if (!svg || typeof svg.querySelectorAll !== "function") return;   // the fake page of the tests
+    var room = width - TITLE_MARGIN;
     Array.prototype.forEach.call(svg.querySelectorAll(".row-title"), function (el) {
       var node = el.lastChild, whole = el.firstChild;
       if (!node || typeof node.data !== "string" || !whole ||
           typeof el.getComputedTextLength !== "function") return;
-      var room = width - TITLE_MARGIN, cut = node.data.length;
-      while (el.getComputedTextLength() > room && cut > 1) {
+      // The real font decides from the whole name: a first cut by proportion,
+      // then by the letter, until what is shown fits the room.
+      var text = whole.textContent;
+      node.data = text;
+      var w = el.getComputedTextLength();
+      if (w <= room) return;
+      var cut = Math.min(text.length - 1, Math.floor(text.length * room / w) + 1);
+      do {
+        node.data = cutTitle(text, cut);
         cut -= 1;
-        node.data = cutTitle(whole.textContent, cut);
-      }
+      } while (el.getComputedTextLength() > room && cut > 0);
     });
   }
   function lines(parts) { return parts.filter(Boolean).map(function (p) { return "<p>" + esc(p) + "</p>"; }).join(""); }
@@ -251,6 +260,11 @@
     if (lang === store.lang || WORDS.langs.indexOf(lang) < 0) return;
     store.lang = lang;
     writePref("at.lang", lang);
+    // The address says the language too, so a reload and a shared link keep it.
+    params.set("lang", lang);
+    if (window.history && window.history.replaceState) {
+      window.history.replaceState(null, "", location.pathname + "?" + params.toString() + location.hash);
+    }
     API = api();
     feedView.older = [];             // their titles are in the language just left
     applyLanguage();
@@ -648,10 +662,10 @@
     // The room is the card's, not the diagram's own width (which is set
     // here and would feed itself back). The column of names takes what the
     // card can give without pushing the plot under its least readable
-    // width, 300px, and without a sideways scroll on a desktop window:
-    // from 172 to 256px.
+    // width, 280px (its five marks of the clock still stand apart), and
+    // without a sideways scroll on a desktop window: from 172 to 256px.
     var wrap = $("timeline").parentElement;
-    var card = wrap && wrap.clientWidth || 680, plotMin = 300, edge = 8;
+    var card = wrap && wrap.clientWidth || 680, plotMin = 280, edge = 8;
     var left = Math.max(172, Math.min(256, card - plotMin - edge));
     var plotW = Math.max(plotMin, card - left - edge);
     // A long list folds like the other lists; its button stands under the diagram.
