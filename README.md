@@ -2,7 +2,7 @@
 
 A port of the [Claude Code Agent Teams](https://code.claude.com/docs/en/agent-teams) approach to ZCode, with the acceptance loop enforced by the engine instead of agent discipline: several agents work in isolated git worktrees over one code base, every result passes a machine-checked gate before integration.
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE) [![VirusTotal](https://img.shields.io/badge/VirusTotal-0%2F62_clean-brightgreen)](https://www.virustotal.com/gui/file/bb38aa9e682db4511ca98d058d6d2c8f252c8eb170fd3f61f8dfcf0fd5265a1b)
 
 **English** · [Русский](README.ru.md) · [中文](README.zh.md) · [Español](README.es.md) · [Français](README.fr.md)
 
