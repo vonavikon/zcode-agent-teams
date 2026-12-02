@@ -142,8 +142,8 @@ def test_a_normal_work_five_specialists_ten_stages_in_parallel(project):
                for n in range(1, 11))
 
     snap = board(project)
-    assert snap["progress"] == {"done": 10, "active": 0, "needs_attention": 0, "total": 10,
-                                "percent": 100}
+    assert snap["progress"] == {"done": 10, "active": 0, "needs_attention": 0, "cancelled": 0,
+                                "stopped": False, "total": 10, "percent": 100}
     assert snap["finished"] is True and snap["run"]["state"] == "Завершено"
     assert snap["integration"]["state"] == "applied"
     assert all(step["done"] for step in snap["integration"]["steps"])
@@ -263,7 +263,8 @@ def test_e_the_budget_stops_new_work_and_the_board_says_why(project):
     assert snap["budget"]["state"] == "limit"
     assert "Бюджет израсходован" in snap["budget"]["story"]
     assert "budget" in {a["kind"] for a in snap["attention"]}
-    assert [a["key"] for a in snap["actions"] if a["task"] is None] == ["pause", "budget"]
+    # A team that burns its budget can also be stopped as a whole.
+    assert [a["key"] for a in snap["actions"] if a["task"] is None] == ["pause", "abort", "budget"]
     budget_problem = next(i for i in snap["recovery"]["incidents"] if i["kind"] == "budget")
     assert budget_problem["human_needed"] is True and budget_problem["action"].startswith("Увеличьте бюджет")
     assert stages_of(snap)["Этап 2"]["state"] == "В очереди"

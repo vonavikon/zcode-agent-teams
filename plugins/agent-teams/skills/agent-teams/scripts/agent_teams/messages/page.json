@@ -355,6 +355,10 @@
     "en": "All the stages are done. The result is checked and ready.",
     "ru": "Все задачи выполнены. Результат проверен и готов."
   },
+  "page.progress.story.team_stopped": {
+    "en": "The team is stopped. Stages accepted: {done} of {total}, cancelled: {cancelled}.",
+    "ru": "Команда остановлена. Этапов принято: {done} из {total}, снято: {cancelled}."
+  },
   "page.progress.story.active_one": {
     "en": "Still in work: {n} {noun}, and it waits for your decision.",
     "ru": "Ещё {n} {noun} в работе, одна ждёт вашего решения."
@@ -415,6 +419,10 @@
   "page.progress.needs_attention": {
     "en": "Needs attention",
     "ru": "Требует внимания"
+  },
+  "page.progress.cancelled": {
+    "en": "Cancelled",
+    "ru": "Снято"
   },
   "page.progress.of": {
     "en": "of",
@@ -1230,6 +1238,10 @@
   "page.action.said.cancel": {
     "en": "The stage is cancelled.",
     "ru": "Этап отменён."
+  },
+  "page.action.said.abort": {
+    "en": "The team is stopped: every stage that was not finished is cancelled.",
+    "ru": "Команда остановлена: все незавершённые этапы отменены."
   },
   "page.action.said.request_check": {
     "en": "The request went to the team lead: they will check the result.",

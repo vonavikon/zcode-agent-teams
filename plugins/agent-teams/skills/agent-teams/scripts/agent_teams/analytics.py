@@ -455,7 +455,10 @@ def integration_view(tasks: list[dict], run: dict | None, events: list[dict]) ->
         integrated = applied = False
     else:
         integrated = applied = False
-    if not live:
+    if not live and status == "aborted":
+        # Every stage was cancelled with the stop: the plan was not empty.
+        state, story = "empty", i18n.t("analytics.integration.story.stopped_empty")
+    elif not live:
         state, story = "empty", i18n.t("analytics.integration.story.empty")
     elif applied:
         state, story = "applied", i18n.t("analytics.integration.story.applied")
@@ -465,7 +468,14 @@ def integration_view(tasks: list[dict], run: dict | None, events: list[dict]) ->
         state = "conflict"
         story = i18n.t("analytics.integration.story.conflict")
     elif len(accepted) == len(live):
-        state, story = "collecting", i18n.t("analytics.integration.story.collecting_all")
+        state = "collecting"
+        if status == "aborted":
+            # Every stage that remained was accepted, the others were
+            # cancelled with the stop: said so, not "all are accepted".
+            story = i18n.t("analytics.integration.story.stopped",
+                           accepted=len(accepted), total=len(tasks))
+        else:
+            story = i18n.t("analytics.integration.story.collecting_all")
     else:
         state = "collecting"
         story = i18n.t("analytics.integration.story.collecting",

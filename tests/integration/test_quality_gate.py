@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import json
+import os
+import sqlite3
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
-from agent_teams import engine
+from agent_teams import engine, quality
 from agent_teams.errors import ExternalError, StateRejected
 
 
@@ -253,3 +256,163 @@ class TestIntegrationGate:
         result = engine.op_integrate(tmp_path, "t", lead)
         assert result == {"ok": True, "mode": "shared", "applied": False}
         assert engine.op_status(tmp_path, "t")["run"]["status"] == "finished"
+
+
+class TestTheEnvironmentOfACheck:
+    """A criterion runs with the interpreter of the engine (spec 9).
+
+    Found while running a real team: the engine was started from an
+    environment with pytest in it, the criterion said ``python -m
+    pytest``, and the machine's own python3 (without pytest) ran it.
+    """
+
+    PROBE = ("python3 -c \"import sys, os; print(os.path.realpath(sys.executable)); "
+             "print(os.path.realpath(os.environ['AGENT_TEAMS_PYTHON'])); "
+             "print(os.environ['PATH'].split(os.pathsep)[0])\"")
+
+    def run(self, command: str) -> dict:
+        task = {"acceptance": [{"id": "AC-1", "type": "test", "verification": command}]}
+        return quality.run_checks(task, Path.cwd())[0].to_dict()
+
+    def test_the_engine_s_interpreter_is_first_on_path_and_named(self):
+        folder = os.path.dirname(os.path.abspath(sys.executable))
+        if not os.path.exists(os.path.join(folder, "python3")):
+            pytest.skip("this interpreter has no python3 beside it")
+        result = self.run(self.PROBE)
+        assert result["passed"] is True, result["output"]
+        real = os.path.realpath(os.path.join(folder, "python3"))
+        assert result["output"].splitlines() == [real, real, folder]
+
+    def test_the_environment_of_the_caller_is_kept(self):
+        result = self.run("echo \"$HOME|$AGENT_TEAMS_PYTHON\"")
+        assert result["output"] == f"{os.environ.get('HOME')}|{sys.executable}"
+
+    def test_a_missing_module_is_explained(self):
+        result = self.run("python3 -c \"import no_such_module_zz\"")
+        assert result["passed"] is False and result["exit_code"] == 1
+        output, hint = result["output"].split("[agent-teams]")
+        assert "No module named" in output
+        assert "'no_such_module_zz'" in hint and "$AGENT_TEAMS_PYTHON" in hint
+        assert sys.executable in hint
+
+    def test_a_missing_tool_is_explained(self):
+        result = self.run("no-such-tool-zz --version")
+        assert result["passed"] is False
+        assert "[agent-teams]" in result["output"]
+        assert "$AGENT_TEAMS_PYTHON" in result["output"]
+
+    def test_nothing_is_added_to_a_check_that_failed_for_its_own_reason(self):
+        failed = self.run("echo 'No module named something'; exit 3")
+        assert failed["exit_code"] == 3 and "[agent-teams]" in failed["output"]
+        other = self.run("echo 'assert 1 == 2'; exit 1")
+        assert other["output"] == "assert 1 == 2"
+        passed = self.run("echo 'No module named something'")
+        assert passed["passed"] is True and "[agent-teams]" not in passed["output"]
+
+    def test_the_hint_survives_a_long_output(self):
+        result = self.run("python3 -c \"print('x' * 5000); import no_such_module_zz\"")
+        assert "[agent-teams]" in result["output"]
+        assert result["output"].count("x") == 2000
+
+    def test_the_integration_check_runs_in_the_same_environment(self, git_project):
+        created = init_team(git_project, [checked_task("a", "exit 0")])
+        lead = created["lead_token"]
+        complete(git_project, "a", "w1")
+        pass_ok(git_project, "t", "a", lead)
+        # The check says what it saw and fails on purpose: only a failed
+        # check hands its output back.
+        result = engine.op_integrate(git_project, "t", lead,
+                                     check_command="echo \"interpreter=$AGENT_TEAMS_PYTHON\"; exit 5")
+        assert result["ok"] is False and result["check"]["exit_code"] == 5
+        assert result["check"]["output"].splitlines() == [f"interpreter={sys.executable}"]
+
+
+class TestAnEmptyResult:
+    """A submission that changes no file is not a result (spec 9).
+
+    Found while running a real team: a criterion that existed before
+    the task passed on a hand-over pinned to the base with no work in
+    it, and the lead accepted the stage by decision.
+    """
+
+    def empty_hand_over(self, project, tid="a", **task_kw):
+        created = init_team(project, [task(tid, **task_kw)])
+        claim = engine.op_claim(project, "t", tid, "w1")
+        git(Path(claim["workspace"]), "commit", "-q", "--allow-empty", "-m", "nothing")
+        handed = engine.op_submit(project, "t", tid, "w1", claim["execution_token"])
+        return created["lead_token"], claim, handed
+
+    def test_the_hand_over_says_it_and_the_gate_refuses_the_pass(self, git_project, tmp_path):
+        marker = tmp_path / "the-criterion-ran"
+        lead, claim, handed = self.empty_hand_over(
+            git_project, acceptance=[
+                {"id": "AC-1", "description": "machine check", "type": "test",
+                 "verification": f"touch '{marker}' && exit 0"}])
+        assert handed["status"] == "awaiting_verification"
+        assert handed["empty"] is True and handed["changed_files"] == 0
+        assert handed["warning"].startswith("the result is empty: the submission changes no file")
+        assert "out/a.md" in handed["warning"]
+        outcome = pass_ok(git_project, "t", "a", lead)
+        assert outcome["status"] == "in_progress"
+        notes = engine.op_read(git_project, "t", "w1")
+        assert "the result is empty" in notes[0]["text"]
+        # The criteria were not run: on an unchanged base they would pass.
+        assert not marker.exists()
+        report = engine.op_inspect(git_project, "t", "a")
+        assert report["attempts"][0]["verdict"] == "fail"
+        with sqlite3.connect(git_project / ".agent-teams" / "t" / "state.db") as conn:
+            stored = json.loads(conn.execute(
+                "SELECT report_json FROM verification_attempts").fetchone()[0])
+        assert stored["criteria"] == []
+        assert stored["forced_failures"] == ["the result is empty: the submission changes "
+                                             "no file, the task promised out/a.md"]
+        assert engine.op_status(git_project, "t")["tasks"][0]["status"] == "in_progress"
+
+    def test_work_delivered_later_clears_it(self, git_project):
+        lead, claim, handed = self.empty_hand_over(git_project)
+        assert handed["empty"] is True
+        assert pass_ok(git_project, "t", "a", lead)["status"] == "in_progress"
+        (Path(claim["workspace"]) / "out" / "a.md").write_text("the work\n", encoding="utf-8")
+        git(Path(claim["workspace"]), "add", "-A")
+        git(Path(claim["workspace"]), "commit", "-qm", "work")
+        again = engine.op_submit(git_project, "t", "a", "w1", claim["execution_token"])
+        assert "empty" not in again and "warning" not in again
+        assert again["changed_files"] == 1
+        assert pass_ok(git_project, "t", "a", lead)["status"] == "completed"
+
+    def test_a_task_that_promises_no_file_is_not_judged_so(self, git_project):
+        lead, _claim, handed = self.empty_hand_over(git_project, files_write=[])
+        assert "empty" not in handed
+        assert pass_ok(git_project, "t", "a", lead)["status"] == "completed"
+
+    def test_shared_mode_has_no_snapshot_to_be_empty(self, tmp_path):
+        (tmp_path / "out").mkdir()
+        spec = tmp_path / "spec.json"
+        spec.write_text(json.dumps({"config": {"workspace": "shared"},
+                                    "tasks": [task("a")]}), encoding="utf-8")
+        lead = engine.op_init(tmp_path, "t", spec)["lead_token"]
+        claim = engine.op_claim(tmp_path, "t", "a", "w1")
+        handed = engine.op_submit(tmp_path, "t", "a", "w1", claim["execution_token"])
+        assert "empty" not in handed and "commit_sha" not in handed
+        assert pass_ok(tmp_path, "t", "a", lead)["status"] == "completed"
+
+    def test_the_feed_line_says_it(self, git_project):
+        from agent_teams import i18n, viewmodel
+        self.empty_hand_over(git_project)
+        with sqlite3.connect(git_project / ".agent-teams" / "t" / "state.db") as conn:
+            conn.row_factory = sqlite3.Row
+            event = dict(conn.execute("SELECT * FROM events WHERE event_type = 'task_submitted'"
+                                      " ORDER BY seq DESC LIMIT 1").fetchone())
+        event["metadata"] = json.loads(event["metadata_json"])
+        with i18n.use("ru"):
+            line = viewmodel.event_view(event)
+        assert line["detail"] == "результат пуст: ни один файл не изменён"
+        assert engine.op_status(git_project, "t")["tasks"][0]["status"] == "awaiting_verification"
+
+
+def task(tid, **kw):
+    base = {"id": tid, "title": f"title {tid}", "assignee": "w1",
+            "files_read": [], "files_write": [f"out/{tid}.md"],
+            "acceptance": ["done"], "deps": []}
+    base.update(kw)
+    return base

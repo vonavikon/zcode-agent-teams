@@ -38,6 +38,8 @@ EVENT_TYPES = frozenset({
     "message_sent",
     # v2.1: the lead changed the agreed budget
     "budget_changed", "run_paused", "run_resumed",
+    # 2.1.0a6: the lead stopped the whole team
+    "team_aborted",
     # v0.2 names kept so old logs stay valid
     "task_tokens", "verify_pass", "verify_fail", "round_limit",
 })

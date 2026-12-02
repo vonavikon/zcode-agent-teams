@@ -511,11 +511,23 @@ class TestProgressAndCost:
         tasks = [task(status="completed"), task(status="in_progress"),
                  task(status="awaiting_verification"), task(),
                  task(status="blocked"), task(status="cancelled")]
-        assert progress(tasks) == {"done": 1, "active": 2, "needs_attention": 1,
+        assert progress(tasks) == {"cancelled": 0, "stopped": False, "done": 1, "active": 2, "needs_attention": 1,
                                    "total": 5, "percent": 20}
 
     def test_no_tasks_is_zero_percent_not_a_crash(self):
         assert progress([])["percent"] == 0
+
+    def test_a_stopped_team_counts_every_stage(self):
+        tasks = [task(status="completed"), task(status="cancelled"),
+                 task(status="cancelled"), task(status="in_progress")]
+        # The lead stopped the team: the cancelled stages are part of its story.
+        assert progress(tasks, run_status="aborted") == {
+            "done": 1, "active": 1, "needs_attention": 0, "cancelled": 2, "stopped": True,
+            "total": 4, "percent": 25}
+        # Cancelled one by one while the team goes on: not in the way of the rest.
+        assert progress(tasks, run_status="active") == {
+            "done": 1, "active": 1, "needs_attention": 0, "cancelled": 0, "stopped": False,
+            "total": 2, "percent": 50}
 
     def test_a_stored_cost_is_used_as_is(self):
         # The price of the day the work was done; the table may have moved.

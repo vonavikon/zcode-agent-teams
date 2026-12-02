@@ -164,9 +164,11 @@ def _checks(attempts: list[dict] | None, manual_pass: bool) -> list[dict] | None
 
 # The tone of a run's state, for the dot in the header: the same five
 # tones a task's state takes, decided from the status and never from the
-# words (which change with the language of the reader).
+# words (which change with the language of the reader). A stopped run
+# is grey like a free specialist: nothing is in work, and it is no fault.
 _RUN_KIND = {"active": "busy", "integration_running": "busy",
-             "integration_failed": "problem", "apply_pending": "done", "finished": "done"}
+             "integration_failed": "problem", "apply_pending": "done",
+             "finished": "done", "aborted": "idle"}
 
 # The busy first, then those in trouble, then the free, then the done.
 # A card is ordered by the key of its state, never by its words: the
@@ -465,7 +467,7 @@ def snapshot(project_root: Path, team: str, *, level: str = "simple",
         "run": run_view,
         "level": level,
         "project": project_view(team_row, project_root, level),
-        "progress": viewmodel.progress(tasks),
+        "progress": viewmodel.progress(tasks, run["status"] if run else None),
         "tasks": task_views,
         "agents": [view for _ids, view in cards],
         "attention": viewmodel.attention_items(

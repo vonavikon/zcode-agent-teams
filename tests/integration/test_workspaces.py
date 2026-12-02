@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -61,13 +62,64 @@ class TestWorktreeCreation:
         assert ws.exists() and (ws / ".git").exists()
         # .agent-teams/t/tasks/a/attempts/1/workspace (per-attempt dirs)
         assert "attempts" in ws.parts and ws.parts[-2] == "1"
-        row = engine.op_status(git_project, "t")["tasks"][0]
         assert claim["execution_token"]
-        # the branch exists and records the base commit
+        # the branch exists, records the base commit and names the run
         base = git(git_project, "rev-parse", "HEAD")
-        branch = git(git_project, "rev-parse",
-                     workspaces.branch_name("t", "a"))
-        assert base.strip() == branch.strip()
+        branch = engine.op_workspace(git_project, "t")["workspaces"][0]["branch"]
+        assert branch.startswith("agent-teams/t/a/a1-")
+        assert base.strip() == git(git_project, "rev-parse", branch).strip()
+
+    def test_a_team_built_again_under_the_same_name_starts_clean(self, git_project):
+        """The branches of an old build stay in the project after the
+        team's folder is gone. A new build under the same name must not
+        check one of them out as a head start: its attempt has a branch
+        of its own on its own base, and the old work is left where it is."""
+        init_team(git_project, [task("a", "w1")])
+        first = engine.op_claim(git_project, "t", "a", "w1")
+        old_ws = Path(first["workspace"])
+        (old_ws / "out" / "old.md").write_text("old team\n", encoding="utf-8")
+        git(old_ws, "add", "-A")
+        git(old_ws, "commit", "-qm", "old")
+        old_branch = engine.op_workspace(git_project, "t")["workspaces"][0]["branch"]
+        old_sha = git(git_project, "rev-parse", old_branch).strip()
+        base = git(git_project, "rev-parse", "HEAD").strip()
+        assert old_sha != base
+
+        shutil.rmtree(git_project / ".agent-teams" / "t")
+        init_team(git_project, [task("a", "w1")])
+        second = engine.op_claim(git_project, "t", "a", "w1")
+        ws = Path(second["workspace"])
+        new_branch = engine.op_workspace(git_project, "t")["workspaces"][0]["branch"]
+        assert new_branch.startswith("agent-teams/t/a/a1-") and new_branch != old_branch
+        assert not (ws / "out" / "old.md").exists()
+        assert git(ws, "rev-parse", "HEAD").strip() == base
+        assert git(git_project, "rev-parse", old_branch).strip() == old_sha
+
+    def test_a_kept_branch_of_an_old_build_is_not_a_head_start(self, git_project):
+        """After a cleanup that keeps the branch (the work is recoverable)
+        and a new build under the same name, the new attempt used to
+        check the old branch out and start from the old team's work,
+        without a word."""
+        init_team(git_project, [task("a", "w1")])
+        first = engine.op_claim(git_project, "t", "a", "w1")
+        old_ws = Path(first["workspace"])
+        (old_ws / "out" / "old.md").write_text("old team\n", encoding="utf-8")
+        git(old_ws, "add", "-A")
+        git(old_ws, "commit", "-qm", "old")
+        team_root = git_project / ".agent-teams" / "t"
+        workspaces.remove_workspace(git_project, team_root, "t", "a", keep_branch=True)
+        old_branches = git(git_project, "for-each-ref", "refs/heads/agent-teams/t/a",
+                           "--format=%(refname:short)").split()
+        assert len(old_branches) == 1
+        base = git(git_project, "rev-parse", "HEAD").strip()
+
+        shutil.rmtree(team_root)
+        init_team(git_project, [task("a", "w1")])
+        second = engine.op_claim(git_project, "t", "a", "w1")
+        ws = Path(second["workspace"])
+        assert not (ws / "out" / "old.md").exists()
+        assert git(ws, "rev-parse", "HEAD").strip() == base
+        assert git(ws, "rev-parse", "--abbrev-ref", "HEAD").strip() not in old_branches
 
     def test_second_claim_reuses_worktree(self, git_project):
         created = init_team(git_project, [task("a", "w1")])
@@ -196,20 +248,21 @@ class TestLifecycle:
         team_root = git_project / ".agent-teams" / "t"
         with open_store(team_root) as store:
             row = store.get_task("t", "a")
+            run_id = store.all("SELECT id FROM runs WHERE team_id = 't'")[0]["id"]
             # keep the branch: the worktree is gone, the work is recoverable
             workspaces.remove_workspace(git_project, team_root, "t", "a",
                                         keep_branch=True)
             assert not ws.exists()
             info = workspaces.create_workspace(git_project, team_root, "t", "a",
-                                               base_commit=row["base_commit"])
+                                               base_commit=row["base_commit"],
+                                               run_id=run_id)
             assert (Path(info.path) / "out" / "a.md").read_text(
                 encoding="utf-8") == "final\n"
             # full cleanup removes both the worktree and the branch
             workspaces.remove_workspace(git_project, team_root, "t", "a")
             assert not Path(info.path).exists()
             proc = subprocess.run(
-                ["git", "rev-parse", "--verify",
-                 f"refs/heads/{workspaces.branch_name('t', 'a')}"],
+                ["git", "rev-parse", "--verify", f"refs/heads/{info.branch}"],
                 cwd=str(git_project), capture_output=True, text=True)
             assert proc.returncode != 0
 

@@ -227,17 +227,180 @@ class TestCancel:
             engine.op_cancel(team["root"], "t", "nobody", team["lead"])
 
 
+class TestAbort:
+    def two_in_work_and_one_pending(self, team: dict) -> dict:
+        claim = engine.op_claim(team["root"], "t", "a", "w1")
+        deliver(team, claim, "a", "отчёт\n")
+        other = engine.op_claim(team["root"], "t", "b", "w2")
+        deliver(team, other, "b", "проверка\n")
+        engine.op_submit(team["root"], "t", "b", "w2", other["execution_token"])
+        return {"a": claim, "b": other}
+
+    def test_every_stage_not_finished_is_cancelled_and_the_run_is_closed(self, team):
+        claims = self.two_in_work_and_one_pending(team)
+        before = run_row(team)
+        assert before["status"] == "active"
+        result = engine.op_abort(team["root"], "t", team["lead"], "the owner changed their mind")
+        assert result["status"] == "aborted" and result["reason"] == "the owner changed their mind"
+        assert sorted(result["cancelled"]) == ["a", "b", "c"]
+        assert sorted(result["fenced"]) == ["a", "b"]
+        assert sorted(result["quarantine"]) == ["a", "b"]
+        for task_id in ("a", "b", "c"):
+            row = task_row(team, task_id)
+            assert row["status"] == "cancelled", task_id
+            assert row["execution_token_hash"] is None, task_id
+            assert row["workspace_path"] is None, task_id
+        # What the attempt on check had written is kept for salvage, and only there.
+        kept = Path(result["quarantine"]["b"]) / "workspace" / "out" / "b.md"
+        assert kept.read_text(encoding="utf-8") == "проверка\n"
+        assert not Path(claims["a"]["workspace"]).exists()
+        with sqlite3.connect(team["db"]) as conn:
+            agents = conn.execute("SELECT id, status, current_task FROM agents ORDER BY id").fetchall()
+        assert [tuple(a) for a in agents] == [("w1", "idle", None), ("w2", "idle", None)]
+        # The run is closed, and nothing starts in it any more.
+        after = run_row(team)
+        assert after["status"] == "aborted"
+        with sqlite3.connect(team["db"]) as conn:
+            finished_at = conn.execute(
+                "SELECT finished_at FROM runs ORDER BY number DESC LIMIT 1").fetchone()[0]
+        assert finished_at
+        cancelled = events(team, "task_cancelled")
+        assert len(cancelled) == 3
+        assert {e["from"] for e in cancelled} == {"in_progress", "awaiting_verification", "pending"}
+        assert {e["reason"] for e in cancelled} == {"the owner changed their mind"}
+        stopped, = events(team, "team_aborted")
+        assert stopped == {"reason": "the owner changed their mind",
+                           "cancelled": stopped["cancelled"]}
+        assert sorted(stopped["cancelled"]) == ["a", "b", "c"]
+        with pytest.raises(StateRejected, match="not in work"):
+            engine.op_pause(team["root"], "t", team["lead"])
+        with pytest.raises(StateRejected, match="not in work"):
+            engine.op_abort(team["root"], "t", team["lead"], "again")
+        with pytest.raises(Exception):
+            engine.op_claim(team["root"], "t", "c", "w1")
+        with pytest.raises(Exception):
+            engine.op_verify(team["root"], "t", "b", "pass", "", team["lead"],
+                             override_reason="late")
+        with pytest.raises(Exception, match="token"):
+            engine.op_submit(team["root"], "t", "b", "w2", claims["b"]["execution_token"])
+        # The mirrors say the same as the database.
+        mirror = json.loads((team["root"] / ".agent-teams" / "t" / "tasks.json")
+                            .read_text(encoding="utf-8"))
+        assert [t["status"] for t in mirror["tasks"]] == ["cancelled"] * 3
+
+    def test_nothing_new_starts_between_the_decision_and_the_fencing(self, team):
+        """A specialist that hands its result in a moment after the stop is
+        refused by the state, not by a lock it never took."""
+        claim = engine.op_claim(team["root"], "t", "a", "w1")
+        deliver(team, claim, "a", "отчёт\n")
+        engine.op_abort(team["root"], "t", team["lead"])
+        with pytest.raises(Exception, match="token"):
+            engine.op_submit(team["root"], "t", "a", "w1", claim["execution_token"])
+        assert task_row(team, "a")["status"] == "cancelled"
+
+    def test_what_was_accepted_stays_and_can_still_be_merged(self, team):
+        from agent_teams import viewmodel
+        claim = engine.op_claim(team["root"], "t", "a", "w1")
+        deliver(team, claim, "a", "отчёт\n")
+        engine.op_submit(team["root"], "t", "a", "w1", claim["execution_token"])
+        engine.op_verify(team["root"], "t", "a", "pass", "", team["lead"], override_reason="read")
+        engine.op_claim(team["root"], "t", "b", "w2")
+        result = engine.op_abort(team["root"], "t", team["lead"])
+        assert sorted(result["cancelled"]) == ["b", "c"] and result["fenced"] == ["b"]
+        assert task_row(team, "a")["status"] == "completed"
+        from agent_teams import dashboard_data
+        snap = dashboard_data.snapshot(team["root"], "t", lang="ru")
+        # The board counts the cancelled stages and says what can be assembled.
+        assert snap["progress"] == {"done": 1, "active": 0, "needs_attention": 0,
+                                    "cancelled": 2, "stopped": True, "total": 3, "percent": 33}
+        assert snap["integration"]["story"] == ("Команда остановлена. Принятые результаты "
+                                                 "(1 из 3 этапов) можно собрать в один; "
+                                                 "отменённые этапы в него не войдут.")
+        tasks = engine.op_status(team["root"], "t")["tasks"]
+        offered = viewmodel.actions_view(tasks, run={"status": "aborted"})
+        assert [(a["key"], a["task"]) for a in offered] == [("integrate", None)]
+        assert "stopped" in offered[0]["confirm"].lower() or "Команда остановлена" in offered[0]["confirm"]
+        merged = engine.op_integrate(team["root"], "t", team["lead"], apply=True)
+        assert merged["ok"] is True and merged["applied"] is True
+        assert (team["root"] / "out" / "a.md").read_text(encoding="utf-8") == "отчёт\n"
+        assert not (team["root"] / "out" / "b.md").exists()
+        assert run_row(team)["status"] == "finished"
+
+    def test_with_nothing_accepted_there_is_nothing_to_merge(self, team):
+        from agent_teams import viewmodel
+        engine.op_claim(team["root"], "t", "a", "w1")
+        engine.op_abort(team["root"], "t", team["lead"])
+        tasks = engine.op_status(team["root"], "t")["tasks"]
+        assert viewmodel.actions_view(tasks, run={"status": "aborted"}) == []
+
+    def test_a_paused_team_is_stopped_not_left_paused(self, team):
+        engine.op_pause(team["root"], "t", team["lead"])
+        engine.op_abort(team["root"], "t", team["lead"])
+        assert json.loads(run_row(team)["metadata_json"]) == {}
+        assert run_row(team)["status"] == "aborted"
+
+    def test_only_the_lead_stops_and_only_a_team_with_something_to_stop(self, team):
+        with pytest.raises(PermissionDenied):
+            engine.op_abort(team["root"], "t", "not-the-token")
+        with pytest.raises(PermissionDenied):
+            engine.op_abort(team["root"], "t", None)
+        assert run_row(team)["status"] == "active"
+        # Everything finished: the work is done, there is nothing to stop.
+        for task_id, by in (("a", "w1"), ("b", "w2"), ("c", "w1")):
+            claim = engine.op_claim(team["root"], "t", task_id, by)
+            deliver(team, claim, task_id, f"{task_id}\n")
+            engine.op_submit(team["root"], "t", task_id, by, claim["execution_token"])
+            engine.op_verify(team["root"], "t", task_id, "pass", "", team["lead"],
+                             override_reason="read")
+        with pytest.raises(StateRejected, match="nothing to stop"):
+            engine.op_abort(team["root"], "t", team["lead"])
+        assert run_row(team)["status"] == "active"
+        engine.op_integrate(team["root"], "t", team["lead"], apply=True)
+        with pytest.raises(StateRejected, match="nothing to stop"):
+            engine.op_abort(team["root"], "t", team["lead"])
+        assert run_row(team)["status"] == "finished"
+
+    def test_the_reason_is_optional_and_defaults_in_the_journal(self, team):
+        engine.op_claim(team["root"], "t", "a", "w1")
+        result = engine.op_abort(team["root"], "t", team["lead"])
+        assert result["reason"] == "stopped by the lead"
+        stopped, = events(team, "team_aborted")
+        assert stopped["reason"] == ""           # the lead said nothing: the feed tells nothing
+        assert {e["reason"] for e in events(team, "task_cancelled")} == {"stopped by the lead"}
+
+    def test_the_command_line_stops_the_team(self, team):
+        proc = subprocess.run(
+            [sys.executable, str(TEAM), "abort", "--team", "t", "--project-root", str(team["root"]),
+             "--lead-token", team["lead"], "--reason", "enough for today", "--json"],
+            capture_output=True, text=True, timeout=60)
+        assert proc.returncode == 0, proc.stderr
+        payload = json.loads(proc.stdout)
+        assert payload["status"] == "aborted" and payload["reason"] == "enough for today"
+        assert sorted(payload["cancelled"]) == ["a", "b", "c"]
+        proc = subprocess.run(
+            [sys.executable, str(TEAM), "abort", "--team", "t", "--project-root", str(team["root"]),
+             "--lead-token", "wrong", "--json"],
+            capture_output=True, text=True, timeout=60)
+        assert proc.returncode != 0
+
+
 class TestOneDoorForTheBoard:
     def test_an_action_with_consequences_needs_a_confirmation(self, team):
         with pytest.raises(UsageError, match="needs a confirmation"):
             engine.op_action(team["root"], "t", "pause", team["lead"])
         with pytest.raises(UsageError, match="needs a confirmation"):
             engine.op_action(team["root"], "t", "cancel", team["lead"], task_id="b")
+        with pytest.raises(UsageError, match="needs a confirmation"):
+            engine.op_action(team["root"], "t", "abort", team["lead"])
         assert run_row(team)["metadata_json"] in ("{}", None)
         done = engine.op_action(team["root"], "t", "pause", team["lead"], confirm=True)
         assert done["action"] == "pause" and done["paused"] is True
         engine.op_action(team["root"], "t", "resume", team["lead"])
         assert json.loads(run_row(team)["metadata_json"]) == {}
+        stopped = engine.op_action(team["root"], "t", "abort", team["lead"], confirm=True,
+                                   reason="enough")
+        assert stopped["action"] == "abort" and stopped["status"] == "aborted"
+        assert run_row(team)["status"] == "aborted"
 
     def test_what_is_refused_before_the_engine_is_asked(self, team):
         with pytest.raises(UsageError, match="unknown action"):
@@ -349,7 +512,8 @@ class TestTheBoardActs:
         # English beside the Russian: one board, two languages.
         _status, data = self.get(board, "/api/snapshot?team=t", lang="en")
         assert json.loads(data)["run"]["state"] == "Paused"
-        assert [a["key"] for a in snap["actions"] if a["task"] is None] == ["resume"]
+        # A pause stops new starts only: the whole team can still be stopped.
+        assert [a["key"] for a in snap["actions"] if a["task"] is None] == ["resume", "abort"]
         _status, data = self.get(board, "/?team=t")
         assert board["lead"].encode() not in data
         status, payload = post(port, {"action": "resume"}, origin=origin)
@@ -393,3 +557,45 @@ class TestTheBoardActs:
                                origin=origin)
         assert status == 200 and payload["status"] == "cancelled"
         assert task_row(board, "a")["status"] == "cancelled"
+
+    def test_the_owner_stops_the_team_from_the_board(self, board):
+        origin = f"http://127.0.0.1:{board['port']}"
+        engine.op_claim(board["root"], "t", "a", "w1")
+        _status, data = self.get(board, "/api/snapshot?team=t")
+        snap = json.loads(data)
+        offered = [a["key"] for a in snap["actions"] if a["task"] is None]
+        assert offered == ["pause", "abort"]
+        stop = [a for a in snap["actions"] if a["key"] == "abort"][0]
+        assert stop["label"] == "Остановить команду"
+        assert stop["confirm"].startswith("Все незавершённые этапы будут отменены.")
+        # No confirmation: refused before anything happens.
+        status, payload = post(board["port"], {"action": "abort"}, origin=origin)
+        assert status == 400 and "confirmation" in payload["error"]
+        assert run_row(board)["status"] == "active"
+        status, payload = post(board["port"], {"action": "abort", "confirm": True,
+                                               "reason": "enough for today"}, origin=origin)
+        assert status == 200 and payload["ok"] is True and payload["status"] == "aborted"
+        assert sorted(payload["cancelled"]) == ["a", "b", "c"]
+        _status, data = self.get(board, "/api/snapshot?team=t")
+        snap = json.loads(data)
+        assert snap["run"]["state"] == "Остановлена" and snap["run"]["kind"] == "idle"
+        assert snap["run"]["hint"] == "руководитель команды остановил её, ничего не выполняется"
+        assert snap["actions"] == []            # nothing to ask of a stopped team
+        # The stop is in the numbers too: not "all done" over what was left.
+        assert snap["progress"] == {"done": 0, "active": 0, "needs_attention": 0,
+                                    "cancelled": 3, "stopped": True, "total": 3, "percent": 0}
+        assert {t["state"] for t in snap["tasks"]} == {"Отменена"}
+        assert {t["state_key"] for t in snap["tasks"]} == {"cancelled"}
+        # The assembling of the result is not said to be "all accepted" of a stopped team.
+        assert snap["integration"]["story"] == ("Команда остановлена, ни один результат "
+                                                 "не был принят. Собирать нечего.")
+        _status, data = self.get(board, "/api/snapshot?team=t", lang="en")
+        assert json.loads(data)["run"]["state"] == "Stopped"
+        _status, data = self.get(board, "/api/events?team=t")
+        lines = [e for e in json.loads(data)["events"] if e["title"] == "Команда остановлена"]
+        assert len(lines) == 1 and lines[0]["detail"] == "enough for today"
+        assert lines[0]["kind"] == "attention"
+        for path in ("/api/status?team=t", "/api/events?team=t",
+                     "/api/snapshot?team=t&level=advanced"):
+            _status, data = self.get(board, path)
+            assert board["lead"].encode() not in data, path

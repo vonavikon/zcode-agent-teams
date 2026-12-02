@@ -104,12 +104,19 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--by", required=True)
     sp.set_defaults(fn=_cmd_claim)
 
-    sp = sub.add_parser("submit", parents=[json_flag], help="executor sends the task to the gate")
+    sp = sub.add_parser("submit", parents=[json_flag],
+                        help="executor sends the task to the gate; the lead can "
+                             "send it for a specialist whose token was lost")
     _add_common(sp)
     sp.add_argument("--task", required=True)
-    sp.add_argument("--by", required=True)
-    sp.add_argument("--token", required=True,
+    sp.add_argument("--by", help="the specialist who hands the result over")
+    sp.add_argument("--token",
                     help="execution token printed by claim")
+    sp.add_argument("--lead-token",
+                    help="the lead's way: hand the result over for the "
+                         "specialist who owns the task")
+    sp.add_argument("--reason", default="",
+                    help="with --lead-token, required: why (written into the journal)")
     sp.set_defaults(fn=_cmd_submit)
 
     sp = sub.add_parser("verify", parents=[json_flag], help="lead applies the gate verdict")
@@ -134,12 +141,21 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--reason", default="")
     sp.set_defaults(fn=_cmd_release)
 
-    sp = sub.add_parser("cancel", parents=[json_flag], help="lead cancels a pending task")
+    sp = sub.add_parser("cancel", parents=[json_flag],
+                        help="lead closes one task, pending or in work")
     _add_common(sp)
     sp.add_argument("--task", required=True)
     sp.add_argument("--lead-token", required=True)
     sp.add_argument("--reason", default="")
     sp.set_defaults(fn=_cmd_cancel)
+
+    sp = sub.add_parser("abort", parents=[json_flag],
+                        help="lead stops the whole team: every task not finished is "
+                             "cancelled and the run is closed as stopped")
+    _add_common(sp)
+    sp.add_argument("--lead-token", required=True)
+    sp.add_argument("--reason", default="")
+    sp.set_defaults(fn=_cmd_abort)
 
     sp = sub.add_parser("recover", parents=[json_flag], help="requeue tasks whose lease expired")
     _add_common(sp)
@@ -381,8 +397,17 @@ def _cmd_claim(args):
 
 
 def _cmd_submit(args):
-    return engine.op_submit(Path(args.project_root), args.team, args.task,
-                            args.by, args.token)
+    root, team, task = Path(args.project_root), args.team, args.task
+    if args.lead_token and (args.by or args.token):
+        raise UsageError("submit takes one way: either --by with --token (the "
+                         "specialist's) or --lead-token with --reason (the lead's)")
+    if args.lead_token:
+        return engine.op_submit_for(root, team, task, args.lead_token,
+                                    args.reason)
+    if not args.by or not args.token:
+        raise UsageError("submit needs --by and --token (the specialist's "
+                         "way) or --lead-token with --reason (the lead's)")
+    return engine.op_submit(root, team, task, args.by, args.token)
 
 
 def _cmd_verify(args):
@@ -403,6 +428,11 @@ def _cmd_release(args):
 def _cmd_cancel(args):
     return engine.op_cancel(Path(args.project_root), args.team, args.task,
                             args.lead_token, args.reason)
+
+
+def _cmd_abort(args):
+    return engine.op_abort(Path(args.project_root), args.team,
+                           args.lead_token, args.reason)
 
 
 def _cmd_recover(args):

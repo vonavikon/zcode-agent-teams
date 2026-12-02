@@ -127,14 +127,22 @@ def quarantine_attempt(team_root: Path, task_id: str,
     return target
 
 
-def branch_name(team: str, task_id: str, attempt: int = 1) -> str:
-    """Per-attempt branch: attempts never share mutable refs either."""
-    return f"agent-teams/{team}/{task_id}/a{max(1, int(attempt))}"
+def branch_name(team: str, task_id: str, attempt: int = 1,
+                run_id: str | None = None) -> str:
+    """Per-attempt branch: attempts never share mutable refs either.
+
+    With the id of the run (its first eight signs) the branch belongs to
+    this build of the team alone. A team built again under the same name
+    would otherwise find the branches of the one before it, and a new
+    attempt would start from the work of the old team without a word.
+    """
+    name = f"agent-teams/{team}/{task_id}/a{max(1, int(attempt))}"
+    return f"{name}-{run_id[:8]}" if run_id else name
 
 
 def create_workspace(project_root: Path, team_root: Path, team: str,
                      task_id: str, base_commit: str | None = None,
-                     attempt: int = 1) -> WorkspaceInfo:
+                     attempt: int = 1, run_id: str | None = None) -> WorkspaceInfo:
     """Create the per-attempt worktree of a task; returns its info.
 
     The worktree sits on ``base_commit`` and so does its branch when the
@@ -147,7 +155,7 @@ def create_workspace(project_root: Path, team_root: Path, team: str,
             f"no git repository at {project_root}: configure workspace "
             "'shared' or run outside git")
     target = workspace_dir(team_root, task_id, attempt)
-    branch = branch_name(team, task_id, attempt)
+    branch = branch_name(team, task_id, attempt, run_id)
     if base_commit is None:
         base_commit = _git(["rev-parse", "HEAD"], project_root).stdout.strip()
     orphaned = False
@@ -163,6 +171,10 @@ def create_workspace(project_root: Path, team_root: Path, team: str,
         _git(["worktree", "remove", "--force", str(target)], project_root)
         orphaned = True
     target.parent.mkdir(parents=True, exist_ok=True)
+    # A team folder removed by hand leaves git's note of its worktrees
+    # behind; at the same path git would refuse the new one. Pruning
+    # drops the notes of worktrees whose directories are gone, nothing else.
+    _git(["worktree", "prune"], project_root)
     if _branch_exists(project_root, branch) and not orphaned:
         _git(["worktree", "add", str(target), branch], project_root)
     else:

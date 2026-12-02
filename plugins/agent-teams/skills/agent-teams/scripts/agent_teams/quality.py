@@ -7,10 +7,17 @@ the verifier subagent says. Write-set violations recorded at submit force
 a FAIL the same way. The integration gate merges accepted task branches
 into one integration branch, runs an optional check command and refuses
 to declare the team complete on conflicts or regressions.
+
+Both run in the environment of the engine (``check_environment``): a
+criterion that says ``python`` gets the interpreter the engine runs
+under, and one that fails for a missing module or tool says so.
 """
 from __future__ import annotations
 
+import os
+import re
 import subprocess
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -18,6 +25,16 @@ from .errors import ExternalError
 
 CHECK_TIMEOUT_S = 120
 COMMAND_TYPES = ("test", "file_check", "security_check")
+# What of a check's output is kept, and the room left for the hint that
+# may follow it.
+OUTPUT_LIMIT = 2000
+HINT_ROOM = 600
+
+# What a missing module or a missing tool looks like in the output of a
+# check, in the shells the engine runs under.
+_MISSING_MODULE = re.compile(r"No module named ['\"]?([\w.\-]+)")
+_MISSING_TOOL = re.compile(r"command not found|not recognized as an internal"
+                           r" or external command")
 
 
 @dataclass(frozen=True)
@@ -33,7 +50,48 @@ class CriterionResult:
     def to_dict(self) -> dict:
         return {"id": self.id, "type": self.type, "command": self.command,
                 "passed": self.passed, "exit_code": self.exit_code,
-                "required": self.required, "output": self.output[:2000]}
+                "required": self.required, "output": self.output[:OUTPUT_LIMIT + HINT_ROOM]}
+
+
+def check_environment() -> dict:
+    """The environment a criterion and a check command run in (spec 9).
+
+    The interpreter the engine runs under is named by
+    AGENT_TEAMS_PYTHON and its folder is first on PATH. A criterion
+    written as ``python -m pytest`` then uses the environment the engine
+    was started from, where its dependencies are, and not whatever
+    python3 the machine happens to have first.
+    """
+    env = dict(os.environ)
+    interpreter = sys.executable
+    if interpreter:
+        folder = os.path.dirname(os.path.abspath(interpreter))
+        env["PATH"] = os.pathsep.join(p for p in (folder, env.get("PATH")) if p)
+        env["AGENT_TEAMS_PYTHON"] = interpreter
+    return env
+
+
+def _cut_with_hint(raw: str) -> str:
+    """The output of a failed check, cut to what is kept, with one line
+    at the end when it failed for a missing module or tool: the reader
+    is told what that means instead of hunting for it in the PATH. The
+    line is looked for in the whole output (it may be printed after a
+    long report) and written after the cut, so it is never cut away."""
+    kept = raw[:OUTPUT_LIMIT]
+    found = _MISSING_MODULE.search(raw)
+    if found:
+        return (f"{kept}\n[agent-teams] the interpreter that ran this check "
+                f"({sys.executable}) has no module {found.group(1)!r}. Start "
+                "the engine from the environment where it is installed, or "
+                "name that interpreter in the criterion: "
+                "\"$AGENT_TEAMS_PYTHON\" -m ...")
+    if _MISSING_TOOL.search(raw):
+        return (f"{kept}\n[agent-teams] the tool is not on the PATH of the "
+                f"engine's environment. The interpreter of the engine is first "
+                f"there ({os.path.dirname(os.path.abspath(sys.executable or ''))}) "
+                "and is named by $AGENT_TEAMS_PYTHON; install the tool into that "
+                "environment or name its full path in the criterion.")
+    return kept
 
 
 def working_directory(task: dict, project_root: Path) -> Path:
@@ -63,11 +121,14 @@ def run_checks(task: dict, project_root: Path) -> list[CriterionResult]:
             proc = subprocess.run(
                 command, shell=True, cwd=str(working_directory(task,
                                                                 project_root)),
-                capture_output=True, text=True, timeout=CHECK_TIMEOUT_S)
+                capture_output=True, text=True, timeout=CHECK_TIMEOUT_S,
+                env=check_environment())
+            raw = (proc.stdout + proc.stderr).strip()
+            output = _cut_with_hint(raw) if proc.returncode != 0 else raw[:OUTPUT_LIMIT]
             results.append(CriterionResult(
                 criterion.get("id", "?"), criterion.get("type", ""), command,
                 passed=proc.returncode == 0, exit_code=proc.returncode,
-                output=(proc.stdout + proc.stderr).strip(),
+                output=output,
                 required=criterion.get("required", True)))
         except subprocess.TimeoutExpired:
             results.append(CriterionResult(
@@ -85,10 +146,20 @@ def run_checks(task: dict, project_root: Path) -> list[CriterionResult]:
 
 def forced_failures(task: dict, project_root: Path) -> tuple[list[str],
                                                               list[dict]]:
-    """Everything that blocks a PASS: write-set violations and failed
-    required machine criteria. Returns (reasons, criterion results)."""
+    """Everything that blocks a PASS: an empty result, write-set
+    violations and failed required machine criteria. Returns (reasons,
+    criterion results)."""
     reasons: list[str] = []
-    for path in task.get("metadata", {}).get("workspace_violations", []):
+    meta = task.get("metadata", {})
+    if meta.get("empty_result") and task.get("files_write"):
+        # Nothing was delivered for the files the task promised. The
+        # criteria are not run: on an unchanged base they would pass,
+        # and a PASS on nothing is the one verdict the gate exists for.
+        reasons.append(
+            "the result is empty: the submission changes no file, the task "
+            "promised " + ", ".join(task["files_write"]))
+        return reasons, []
+    for path in meta.get("workspace_violations", []):
         reasons.append(f"write outside files_write: {path}")
     results = run_checks(task, project_root)
     for result in results:
@@ -158,12 +229,15 @@ def merge_shas(project_root: Path, team_root: Path, team: str,
             try:
                 proc = subprocess.run(check_command, shell=True,
                                       cwd=str(workspace), capture_output=True,
-                                      text=True, timeout=CHECK_TIMEOUT_S)
-                check_result = {"exit_code": proc.returncode,
-                                "output": (proc.stdout + proc.stderr)[:2000]}
+                                      text=True, timeout=CHECK_TIMEOUT_S,
+                                      env=check_environment())
+                raw = (proc.stdout + proc.stderr)
+                output = _cut_with_hint(raw) if proc.returncode != 0 else raw[:OUTPUT_LIMIT]
                 if proc.returncode != 0:
                     return {"ok": False, "integrated": integrated,
-                            "conflicts": None, "check": check_result,
+                            "conflicts": None,
+                            "check": {"exit_code": proc.returncode,
+                                      "output": output},
                             "workspace": str(workspace)}
             except (subprocess.TimeoutExpired, OSError) as exc:
                 check_result = {"exit_code": None, "output": str(exc)[:500]}
@@ -213,12 +287,15 @@ def merge_branches(project_root: Path, team_root: Path, team: str,
             try:
                 proc = subprocess.run(check_command, shell=True,
                                       cwd=str(workspace), capture_output=True,
-                                      text=True, timeout=CHECK_TIMEOUT_S)
-                check_result = {"exit_code": proc.returncode,
-                                "output": (proc.stdout + proc.stderr)[:2000]}
+                                      text=True, timeout=CHECK_TIMEOUT_S,
+                                      env=check_environment())
+                raw = (proc.stdout + proc.stderr)
+                output = _cut_with_hint(raw) if proc.returncode != 0 else raw[:OUTPUT_LIMIT]
                 if proc.returncode != 0:
                     return {"ok": False, "integrated": integrated,
-                            "conflicts": None, "check": check_result,
+                            "conflicts": None,
+                            "check": {"exit_code": proc.returncode,
+                                      "output": output},
                             "workspace": str(workspace)}
             except (subprocess.TimeoutExpired, OSError) as exc:
                 check_result = {"exit_code": None, "output": str(exc)[:500]}
