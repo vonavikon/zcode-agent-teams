@@ -264,11 +264,16 @@ class TestTheEnvironmentOfACheck:
     Found while running a real team: the engine was started from an
     environment with pytest in it, the criterion said ``python -m
     pytest``, and the machine's own python3 (without pytest) ran it.
+
+    Every check here is Python in double quotes with single-quoted
+    strings, which reads the same in a POSIX shell and in cmd.exe.
     """
 
-    PROBE = ("python3 -c \"import sys, os; print(os.path.realpath(sys.executable)); "
+    PROBE = ("python -c \"import sys, os; print(os.path.realpath(sys.executable)); "
              "print(os.path.realpath(os.environ['AGENT_TEAMS_PYTHON'])); "
              "print(os.environ['PATH'].split(os.pathsep)[0])\"")
+    HOME = ("python -c \"import os; print('home=' + (os.environ.get('HOME') "
+            "or os.environ.get('USERPROFILE') or ''))\"")
 
     def run(self, command: str) -> dict:
         task = {"acceptance": [{"id": "AC-1", "type": "test", "verification": command}]}
@@ -276,19 +281,22 @@ class TestTheEnvironmentOfACheck:
 
     def test_the_engine_s_interpreter_is_first_on_path_and_named(self):
         folder = os.path.dirname(os.path.abspath(sys.executable))
-        if not os.path.exists(os.path.join(folder, "python3")):
-            pytest.skip("this interpreter has no python3 beside it")
+        beside = os.path.join(folder, "python" + (".exe" if os.name == "nt" else ""))
+        if not os.path.exists(beside):
+            pytest.skip("the interpreter of the engine is not named python")
         result = self.run(self.PROBE)
         assert result["passed"] is True, result["output"]
-        real = os.path.realpath(os.path.join(folder, "python3"))
+        real = os.path.realpath(beside)
         assert result["output"].splitlines() == [real, real, folder]
 
     def test_the_environment_of_the_caller_is_kept(self):
-        result = self.run("echo \"$HOME|$AGENT_TEAMS_PYTHON\"")
-        assert result["output"] == f"{os.environ.get('HOME')}|{sys.executable}"
+        home = os.environ.get("HOME") or os.environ.get("USERPROFILE") or ""
+        result = self.run(self.HOME)
+        assert result["passed"] is True, result["output"]
+        assert result["output"] == f"home={home}"
 
     def test_a_missing_module_is_explained(self):
-        result = self.run("python3 -c \"import no_such_module_zz\"")
+        result = self.run("python -c \"import no_such_module_zz\"")
         assert result["passed"] is False and result["exit_code"] == 1
         output, hint = result["output"].split("[agent-teams]")
         assert "No module named" in output
@@ -302,15 +310,21 @@ class TestTheEnvironmentOfACheck:
         assert "$AGENT_TEAMS_PYTHON" in result["output"]
 
     def test_nothing_is_added_to_a_check_that_failed_for_its_own_reason(self):
-        failed = self.run("echo 'No module named something'; exit 3")
+        failed = self.run("python -c \"import sys; print('No module named something'); sys.exit(3)\"")
         assert failed["exit_code"] == 3 and "[agent-teams]" in failed["output"]
-        other = self.run("echo 'assert 1 == 2'; exit 1")
+        other = self.run("python -c \"import sys; print('assert 1 == 2'); sys.exit(1)\"")
         assert other["output"] == "assert 1 == 2"
-        passed = self.run("echo 'No module named something'")
+        passed = self.run("python -c \"print('No module named something')\"")
         assert passed["passed"] is True and "[agent-teams]" not in passed["output"]
 
+    def test_the_words_of_cmd_exe_are_understood_too(self):
+        # The same failure, as the shell of Windows words it.
+        raw = "'NO-SUCH-TOOL' is not recognized as an internal or external command"
+        assert "[agent-teams]" in quality._cut_with_hint(raw)
+        assert quality._cut_with_hint("assert 1 == 2") == "assert 1 == 2"
+
     def test_the_hint_survives_a_long_output(self):
-        result = self.run("python3 -c \"print('x' * 5000); import no_such_module_zz\"")
+        result = self.run("python -c \"print('x' * 5000); import no_such_module_zz\"")
         assert "[agent-teams]" in result["output"]
         assert result["output"].count("x") == 2000
 
@@ -322,7 +336,9 @@ class TestTheEnvironmentOfACheck:
         # The check says what it saw and fails on purpose: only a failed
         # check hands its output back.
         result = engine.op_integrate(git_project, "t", lead,
-                                     check_command="echo \"interpreter=$AGENT_TEAMS_PYTHON\"; exit 5")
+                                     check_command="python -c \"import os, sys; "
+                                                   "print('interpreter=' + os.environ['AGENT_TEAMS_PYTHON']); "
+                                                   "sys.exit(5)\"")
         assert result["ok"] is False and result["check"]["exit_code"] == 5
         assert result["check"]["output"].splitlines() == [f"interpreter={sys.executable}"]
 
@@ -347,7 +363,8 @@ class TestAnEmptyResult:
         lead, claim, handed = self.empty_hand_over(
             git_project, acceptance=[
                 {"id": "AC-1", "description": "machine check", "type": "test",
-                 "verification": f"touch '{marker}' && exit 0"}])
+                 "verification": "python -c \"import pathlib; pathlib.Path(r'" + str(marker)
+                                 + "').touch()\""}])
         assert handed["status"] == "awaiting_verification"
         assert handed["empty"] is True and handed["changed_files"] == 0
         assert handed["warning"].startswith("the result is empty: the submission changes no file")
