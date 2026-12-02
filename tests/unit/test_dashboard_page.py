@@ -681,6 +681,11 @@ class TestTheLanguage:
         css = (DASH / "app.css").read_text(encoding="utf-8")
         assert re.search(r"@media \(min-width: 901px\) \{\s*\.topbar \{ flex-wrap: nowrap; \}\s*"
                          r"\.topbar > \*:not\(\.title\) \{ flex-shrink: 0; \}\s*\}", css)
+        # The goal of the project is never cut on a desktop window: it takes a
+        # second line, two at most; and an anchor lands under the header of
+        # one or two lines.
+        assert re.search(r"\.topbar \.title span \{[^}]*-webkit-line-clamp: 2;", css)
+        assert ".card { scroll-margin-top: 100px; }" in css
         phone = re.search(r"@media \(max-width: 640px\) \{(.*?)\n\}", css, re.S).group(1)
         assert re.search(r"\.topbar \.title \{ flex: 1 1 220px; order: -2; \}", phone)
         assert re.search(r"\.topbar select\.lang \{ order: -1; flex: 0 0 auto;", phone)
@@ -833,6 +838,18 @@ class TestTheTimeline:
     def test_a_row_opens_its_stage(self):
         steps = acted([["trow", "a"]], [self.timed(), self.timed()])
         assert steps[1]["sheetTitle"] == "Собрать отчёт" and "История этапа" in steps[1]["sheet"]
+
+    def test_what_a_row_does_not_draw_is_counted_under_its_bars(self):
+        # The bars of the first row end at 34 + 12 + 18 = 64; the count of the
+        # events it does not draw stands lower, where no bar covers the words.
+        rows = [{"id": "a", "title": "Собрать отчёт", "state": "Принято", "kind": "done",
+                 "spans": [{"from": "2026-11-25T09:05:00.000Z", "to": "2026-11-25T10:00:00.000Z",
+                            "kind": "work", "text": "работа"}], "marks": [], "marks_more": 5}]
+        snap = snapshot(timeline={"start": "2026-11-25T09:00:00.000Z", "end": "2026-11-25T10:00:00.000Z",
+                                  "rows": rows, "span_text": {}})
+        tl = run("render", [snap])["dom"]["timeline"]["html"]
+        assert re.search(r'<rect class="span work" x="[\d.]+" y="46" width="[\d.]+" height="18"', tl)
+        assert re.search(r'<text class="row-more" x="\d+" y="77" text-anchor="end">ещё 5</text>', tl)
 
     def test_the_name_of_a_row_is_fitted_to_the_width_of_its_column(self):
         """The column of names takes what the card can give (172 to 256px),

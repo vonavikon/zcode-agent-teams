@@ -201,6 +201,24 @@
       } while (el.getComputedTextLength() > room && cut > 0);
     });
   }
+  /* How many pixels the widest whole name of the rows takes in the real
+     font. The fake page of the tests has no measure and asks for no
+     column of a particular width (Infinity: the widest there is). */
+  function namesWidth(rows) {
+    var svg = $("timeline");
+    if (!svg || typeof document.createElementNS !== "function") return Infinity;
+    var probe = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    if (typeof probe.getComputedTextLength !== "function") return Infinity;
+    probe.setAttribute("class", "row-title");
+    svg.appendChild(probe);
+    var widest = 0;
+    rows.forEach(function (row) {
+      probe.textContent = String(row.title || "");
+      widest = Math.max(widest, probe.getComputedTextLength());
+    });
+    svg.removeChild(probe);
+    return widest || Infinity;
+  }
   function lines(parts) { return parts.filter(Boolean).map(function (p) { return "<p>" + esc(p) + "</p>"; }).join(""); }
   /* Technical fields as one "key: value" line each; empty fields are left
      out, nested ones stay JSON. Readable first, complete second. The key
@@ -659,18 +677,20 @@
     var top = 34, rowH = 46, titleSize = 12.5;
     // Drawn at real size: shrinking a diagram makes its words unreadable.
     // A narrow window scrolls it sideways instead.
-    // The room is the card's, not the diagram's own width (which is set
-    // here and would feed itself back). The column of names takes what the
-    // card can give without pushing the plot under its least readable
-    // width, 280px (its five marks of the clock still stand apart), and
-    // without a sideways scroll on a desktop window: from 172 to 256px.
-    var wrap = $("timeline").parentElement;
-    var card = wrap && wrap.clientWidth || 680, plotMin = 280, edge = 8;
-    var left = Math.max(172, Math.min(256, card - plotMin - edge));
-    var plotW = Math.max(plotMin, card - left - edge);
     // A long list folds like the other lists; its button stands under the diagram.
     var whole = unfolded.timeline || rows.length <= FOLD_AT;
     var shownRows = whole ? rows : rows.slice(0, FOLD_AT);
+    // The room is the card's, not the diagram's own width (which is set
+    // here and would feed itself back). The column of names takes what its
+    // widest whole name needs (measured in the real font), at most 256px,
+    // and never what would push the plot under its least readable width,
+    // 264px (its five marks of the clock still stand apart), or under a
+    // sideways scroll on a desktop window: from 172 to 256px. The plot
+    // gets the rest.
+    var wrap = $("timeline").parentElement;
+    var card = wrap && wrap.clientWidth || 680, plotMin = 264, edge = 8;
+    var left = Math.max(172, Math.min(256, namesWidth(shownRows) + TITLE_MARGIN, card - plotMin - edge));
+    var plotW = Math.max(plotMin, card - left - edge);
     var width = left + plotW + edge, height = top + shownRows.length * rowH + 12;
     var more = $("timeMore");
     more.classList.toggle("hidden", whole);
@@ -708,8 +728,9 @@
         '<text class="row-title" x="12" y="' + (y + 18) + '"><title>' + esc(row.title) + "</title>" +
         esc(fitTitle(row.title, left, titleSize)) + "</text>" +
         '<text class="row-state" x="12" y="' + (y + 34) + '">' + esc(row.state) + "</text>" + spans + marks +
-        // What is not drawn is said: the marks of a long history are counted.
-        (Number(row.marks_more) > 0 ? '<text class="row-more" x="' + (width - 12) + '" y="' + (y + 34) +
+        // What is not drawn is said: the marks of a long history are counted,
+        // under the end of the bars where no bar covers the words.
+        (Number(row.marks_more) > 0 ? '<text class="row-more" x="' + (width - 12) + '" y="' + (y + 43) +
           '" text-anchor="end">' + esc(tr("page.timeline.more", {n: row.marks_more})) + "</text>" : "") + "</g>";
     }).join("");
     $("timeline").setAttribute("viewBox", "0 0 " + width + " " + height);
