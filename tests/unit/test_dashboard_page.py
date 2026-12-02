@@ -654,6 +654,19 @@ class TestTheLanguage:
         assert out["dom"]["feedTask"]["html"].startswith('<option value="">All stages</option>')
         assert not out["console"], out["console"]
 
+    def test_the_switch_fits_the_header_on_every_window(self):
+        """The switch came into a header that was already full. On a desktop
+        window the header stays one row (the goal of the project gives way
+        with an ellipsis, a control never drops to a second row); on a
+        phone the switch stands beside the name, and the second row keeps
+        the state, the level and the theme."""
+        css = (DASH / "app.css").read_text(encoding="utf-8")
+        assert re.search(r"@media \(min-width: 901px\) \{\s*\.topbar \{ flex-wrap: nowrap; \}\s*"
+                         r"\.topbar > \*:not\(\.title\) \{ flex-shrink: 0; \}\s*\}", css)
+        phone = re.search(r"@media \(max-width: 640px\) \{(.*?)\n\}", css, re.S).group(1)
+        assert re.search(r"\.topbar \.title \{ flex: 1 1 220px; order: -2; \}", phone)
+        assert re.search(r"\.topbar select\.lang \{ order: -1; flex: 0 0 auto;", phone)
+
     def test_the_english_words_of_the_markup_are_the_ones_of_the_dictionary(self):
         """The markup carries the English text of every message it names:
         the first paint, and a reader without JavaScript, see the same
@@ -804,12 +817,14 @@ class TestTheTimeline:
         assert steps[1]["sheetTitle"] == "Собрать отчёт" and "История этапа" in steps[1]["sheet"]
 
     def test_the_name_of_a_row_is_fitted_to_the_width_of_its_column(self):
-        """The column of names is wide, and a name is cut by the width of
-        its letters, not by a number of them: a Russian name and an English
-        one each keep what fits, to the letter where the room ends; where
-        only a letter or two of the next word would stay, the name ends at
-        the word before it. The whole name stays in the hint of the row
-        (the owner's decision of 2 December)."""
+        """The column of names takes what the card can give (172 to 256px),
+        and a name is cut by the width of its letters, not by a number of
+        them: a Russian name and an English one each keep what fits, to
+        the letter where the room ends; where only a letter or two of the
+        next word would stay, the name ends at the word before it. The
+        whole name stays in the hint of the row. In a browser the name is
+        measured again in the real font (the fake page here keeps the
+        estimate). The owner's decision of 2 December."""
         titles = ["Собрать данные за квартал и сравнить с прошлым",       # 47 letters
                   "Collect the data of the quarter and compare it with the last one",
                   "Собрать все данные за квартал и сравнить с прошлым",  # one letter of the next word would stay
@@ -821,14 +836,15 @@ class TestTheTimeline:
                                   "rows": rows, "span_text": {}})
         tl = run("render", [snap])["dom"]["timeline"]["html"]
         names = re.findall(r'<text class="row-title" x="12" y="\d+"><title>[^<]*</title>([^<]*)</text>', tl)
-        assert names == ["Собрать данные за квартал и срав…",
-                         "Collect the data of the quarter and com…",
+        assert names == ["Собрать данные за квартал и сра…",
+                         "Collect the data of the quarter and…",
                          "Собрать все данные за квартал…",
                          "Collect the data of the quarter, then…",
                          "Собрать отчёт"]
-        # A Russian name keeps more than the 25 letters every name was cut at before.
-        assert len(names[0]) > 26 and len(names[1]) > 26
-        # The plot starts after the wide column of names.
+        # A Russian name keeps more than the 25 letters every name was cut
+        # at before, and an English one uses the room it has.
+        assert len(names[0]) > 26 and len(names[1]) > 30
+        # Without a card to measure (the fake page) the column is its widest.
         assert 'x1="256"' in tl
         for title in titles:
             assert "<title>" + title + "</title>" in tl

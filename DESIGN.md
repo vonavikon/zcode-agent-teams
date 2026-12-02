@@ -604,6 +604,11 @@ are for containers only.
 - **The language switch** is a select that names each language in its
   own words ("English", "Русский"); the choice is remembered between
   visits.
+- **The header is one row on a desktop window:** when the words are
+  long (the Russian ones are wider) the goal of the project gives way
+  with an ellipsis, and a control never drops to a second row. On a
+  phone the switch stands at the right of the name, on the first of
+  the two rows.
 - **Focus:** the focus ring, 1px from the edge.
 - **The browser's own parts follow the theme** (`color-scheme`): the
   list of a select, the clear button of a search and the scrollbars are
@@ -710,12 +715,14 @@ words at a third of their size.)
 ### Timeline
 A row per stage (46px high, the whole of it one target: an invisible
 plate answers the pointer between the letters and the bars): the title
-(12.5px 500) in a column of names 256px wide, cut where the room of
-the column ends, by the width of the letters (a Cyrillic letter, a
-capital and a wide letter are not of one width); where only a letter or
-two of the next word would stay, the name ends at the word before it;
-an ellipsis says it was cut, and the hint of the row holds the whole
-name,
+(12.5px 500) in a column of names as wide as the card can give, from
+172 to 256px (the plot keeps at least 300px, and the diagram needs no
+sideways scroll on a desktop window), cut where the room of the column
+ends, by the width of the letters (a Cyrillic letter, a capital and a
+wide letter are not of one width; in the browser the name is measured
+again in the real font); where only a letter or two of the next word
+would stay, the name ends at the word before it; an ellipsis says it
+was cut, and the hint of the row holds the whole name,
 the state (11px, Quartz), the spans of what the stage was doing (18px
 high, 9px ends, at 85% opacity: work in blue, check and rework in amber,
 wait in grey, recovery in the blue tint with a dashed blue stroke, done

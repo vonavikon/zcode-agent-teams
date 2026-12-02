@@ -15,9 +15,12 @@
 - A list longer than twenty rows (the plan, the specialists, what needs
   attention, what happens now, the timeline) shows its first twenty and
   a button with the number of the rest; one click opens the rest.
-- The column of names of the timeline is 256px (it was 172), and a name
-  is cut by the width of its letters, not after 26 signs of any
-  alphabet.
+- The column of names of the timeline is as wide as the card can give
+  (172 to 256px; it was 172), the diagram no longer scrolls sideways on
+  a desktop window, and a name is cut by the width of its letters in
+  the real font, not after 26 signs of any alphabet.
+- The header keeps one row on a desktop window in both languages, and
+  two rows on a phone, with the language switch beside the name.
 - In the technical block the key of a field is Ink and its value Slate.
 
 ## Done after v2.1.0a5: the polish pass (2026-11-27)

@@ -136,35 +136,61 @@
       (bad ? icon("alert") + tr("page.file.outside") : "") + esc(name) + '</span>';
   }
   function join(parts) { return parts.filter(Boolean).join(" · "); }
-  /* How much of a name fits the column of names of the timeline, by the
-     width of its letters: the column is measured in pixels, a letter in
-     parts of the font size, and a Cyrillic letter, a capital and a wide
-     letter are not of one width. What does not fit ends with an ellipsis;
-     where only a letter or two of the next word would stay, the name ends
-     at the word before it. The whole name stays in the hint of the row. */
-  var NARROW_LETTER = /[iljtfr.,:;!|'-]/, WIDE_LETTER = /[mw@MW\u0416\u0424\u0428\u0429\u041c\u042e\u0436\u0444\u0448\u0449\u043c\u044e]/,
-      CAPITAL_LETTER = /[A-Z\u0410-\u042f\u0401]/, CYRILLIC_LETTER = /[\u0410-\u044f\u0401\u0451]/;
+  /* How much of a name fits the column of names of the timeline. The
+     column is measured in pixels; a letter, in parts of the font size,
+     is first estimated by its kind (a Cyrillic letter, a capital, a wide
+     letter and a thin one are not of one width; the numbers are the
+     widths measured in the system font). In a browser the name is then
+     measured in its real font (measureTitles) and cut further where the
+     font is wider than the estimate. What does not fit ends with an
+     ellipsis; where only a letter or two of the next word would stay,
+     the name ends at the word before it. The whole name stays in the
+     hint of the row. */
+  var TINY_LETTER = /[ijl]/, THIN_LETTER = /[tfr]/, STOP_SIGN = /[.,:;!|'"()]/,
+      WIDE_LETTER = /[mwMW\u0416\u0424\u0428\u0429\u042b\u042e\u041c\u0436\u0444\u0448\u0449\u044b\u044e\u043c]/,
+      LATIN_CAPITAL = /[A-Z]/, CYRILLIC_CAPITAL = /[\u0410-\u042f\u0401]/, CYRILLIC_LETTER = /[\u0430-\u044f\u0451]/;
+  var TITLE_MARGIN = 22;      // 12px before the name, 10px after it, before the plot
   function letterEm(ch) {
     if (ch === " ") return 0.28;
-    if (NARROW_LETTER.test(ch)) return 0.32;
+    if (TINY_LETTER.test(ch)) return 0.27;
+    if (THIN_LETTER.test(ch)) return 0.39;
+    if (STOP_SIGN.test(ch)) return 0.33;
     if (WIDE_LETTER.test(ch)) return 0.9;
-    if (CAPITAL_LETTER.test(ch)) return 0.68;
-    if (CYRILLIC_LETTER.test(ch)) return 0.6;
-    return 0.55;
+    if (LATIN_CAPITAL.test(ch)) return 0.69;
+    if (CYRILLIC_CAPITAL.test(ch)) return 0.76;
+    if (CYRILLIC_LETTER.test(ch)) return 0.62;
+    return 0.6;
   }
-  function fitTitle(text, width, size) {
-    text = String(text || "");
-    var room = (width - 26) / size - 0.6;   // the margins of the column, and the ellipsis
-    var used = 0, cut = text.length;
-    for (var i = 0; i < text.length; i++) {
-      used += letterEm(text.charAt(i));
-      if (used > room) { cut = i; break; }
-    }
+  function cutTitle(text, cut) {
     if (cut >= text.length) return text;
     var kept = text.slice(0, cut).replace(/[\s,;:!?(-]+$/, "");
     var space = kept.lastIndexOf(" ");
     if (space > 0 && kept.length - space - 1 < 3) kept = kept.slice(0, space);
     return kept + "…";
+  }
+  function fitTitle(text, width, size) {
+    text = String(text || "");
+    var room = (width - TITLE_MARGIN) / size - 0.6;   // and the ellipsis
+    var used = 0, cut = text.length;
+    for (var i = 0; i < text.length; i++) {
+      used += letterEm(text.charAt(i));
+      if (used > room) { cut = i; break; }
+    }
+    return cutTitle(text, cut);
+  }
+  function measureTitles(width) {
+    var svg = $("timeline");
+    if (!svg || typeof svg.querySelectorAll !== "function") return;   // the fake page of the tests
+    Array.prototype.forEach.call(svg.querySelectorAll(".row-title"), function (el) {
+      var node = el.lastChild, whole = el.firstChild;
+      if (!node || typeof node.data !== "string" || !whole ||
+          typeof el.getComputedTextLength !== "function") return;
+      var room = width - TITLE_MARGIN, cut = node.data.length;
+      while (el.getComputedTextLength() > room && cut > 1) {
+        cut -= 1;
+        node.data = cutTitle(whole.textContent, cut);
+      }
+    });
   }
   function lines(parts) { return parts.filter(Boolean).map(function (p) { return "<p>" + esc(p) + "</p>"; }).join(""); }
   /* Technical fields as one "key: value" line each; empty fields are left
@@ -598,7 +624,10 @@
         redrawGraph();
       });
     });
-    window.addEventListener("resize", function () { graphFit(); graphBox(); graphMove(); });
+    window.addEventListener("resize", function () {
+      graphFit(); graphBox(); graphMove();
+      if (lastSnap) renderTimeline(lastSnap.timeline);   // the column of names follows the card
+    });
   })();
   opener($("graph"), "data-task", function (id) { openSheet("task", id); loadHistory(id); });
 
@@ -613,14 +642,22 @@
     }
     var start = Date.parse(tl.start), end = Date.parse(tl.end) || Date.now();
     if (!(end > start)) end = start + 3600000;
-    var left = 256, top = 34, rowH = 46, titleSize = 12.5;
+    var top = 34, rowH = 46, titleSize = 12.5;
     // Drawn at real size: shrinking a diagram makes its words unreadable.
     // A narrow window scrolls it sideways instead.
-    var plotW = Math.max(360, ($("timeline").clientWidth || 680) - left - 16);
+    // The room is the card's, not the diagram's own width (which is set
+    // here and would feed itself back). The column of names takes what the
+    // card can give without pushing the plot under its least readable
+    // width, 300px, and without a sideways scroll on a desktop window:
+    // from 172 to 256px.
+    var wrap = $("timeline").parentElement;
+    var card = wrap && wrap.clientWidth || 680, plotMin = 300, edge = 8;
+    var left = Math.max(172, Math.min(256, card - plotMin - edge));
+    var plotW = Math.max(plotMin, card - left - edge);
     // A long list folds like the other lists; its button stands under the diagram.
     var whole = unfolded.timeline || rows.length <= FOLD_AT;
     var shownRows = whole ? rows : rows.slice(0, FOLD_AT);
-    var width = left + plotW + 16, height = top + shownRows.length * rowH + 12;
+    var width = left + plotW + edge, height = top + shownRows.length * rowH + 12;
     var more = $("timeMore");
     more.classList.toggle("hidden", whole);
     if (!whole) more.textContent = tr("page.fold.more", {n: rows.length - FOLD_AT});
@@ -665,6 +702,7 @@
     $("timeline").setAttribute("width", width);
     $("timeline").setAttribute("height", height);
     paint($("timeline"), axis + body);
+    measureTitles(left);
     var present = {};   // the legend explains what is drawn: the rows that are shown
     shownRows.forEach(function (row) { list(row.spans).forEach(function (sp) { present[sp.kind] = true; }); });
     paint($("timeLegend"), SPAN_ORDER.filter(function (kind) { return present[kind]; }).map(function (kind) {
