@@ -170,9 +170,16 @@ def forced_failures(task: dict, project_root: Path) -> tuple[list[str],
     results = run_checks(task, project_root)
     for result in results:
         if result.required and not result.passed:
-            reasons.append(
-                f"required criterion {result.id} failed "
-                f"(exit {result.exit_code}): {result.output[:200]}")
+            # What the check said is cut; the line of the engine that
+            # follows it (which interpreter ran it) is kept whole. Seen on
+            # a live team: cut at two hundred signs, the executor read
+            # "Start the " and nothing more.
+            body, sep, hint = result.output.partition("\n[agent-teams]")
+            reason = (f"required criterion {result.id} failed "
+                      f"(exit {result.exit_code}): {body.strip()[:200]}")
+            if sep:
+                reason += "\n[agent-teams]" + hint
+            reasons.append(reason)
     return reasons, [r.to_dict() for r in results]
 
 
@@ -204,6 +211,8 @@ def merge_shas(project_root: Path, team_root: Path, team: str,
     Same contract as the former branch merge: a fresh integration
     branch and worktree, sequential merges, an optional check command;
     conflicts and failed checks change nothing that was accepted.
+    ``check`` is what the check command said when one was given (its
+    exit code and output, passed or failed) and ``None`` without one.
     """
     integration_branch = integration_branch_name(team)
     workspace = team_root / "integration" / "workspace"
@@ -245,6 +254,12 @@ def merge_shas(project_root: Path, team_root: Path, team: str,
                             "check": {"exit_code": proc.returncode,
                                       "output": output},
                             "workspace": str(workspace)}
+                # A check that ran and passed is a fact of the integration
+                # like one that failed. Until 2.1.0a7 nothing said it had
+                # run, and the board, which never runs a check itself,
+                # could not tell a merged result that passed one from one
+                # that never had it.
+                check_result = {"exit_code": 0, "output": output}
             except (subprocess.TimeoutExpired, OSError) as exc:
                 check_result = {"exit_code": None, "output": str(exc)[:500]}
                 return {"ok": False, "integrated": integrated, "conflicts": None,
@@ -303,6 +318,12 @@ def merge_branches(project_root: Path, team_root: Path, team: str,
                             "check": {"exit_code": proc.returncode,
                                       "output": output},
                             "workspace": str(workspace)}
+                # A check that ran and passed is a fact of the integration
+                # like one that failed. Until 2.1.0a7 nothing said it had
+                # run, and the board, which never runs a check itself,
+                # could not tell a merged result that passed one from one
+                # that never had it.
+                check_result = {"exit_code": 0, "output": output}
             except (subprocess.TimeoutExpired, OSError) as exc:
                 check_result = {"exit_code": None, "output": str(exc)[:500]}
                 return {"ok": False, "integrated": integrated, "conflicts": None,

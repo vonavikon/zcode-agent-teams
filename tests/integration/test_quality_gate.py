@@ -91,6 +91,20 @@ class TestMachineGate:
         assert attempt["verdict"] == "fail"
         assert "Quality Gate override" in attempt["feedback"]
 
+    def test_the_hint_reaches_the_executor_whole_through_the_gate(self, git_project):
+        """Seen on a live team: the reason of the forced failure was cut at
+        two hundred signs, in the middle of the line that says which
+        interpreter to name; the executor read "Start the " and no more."""
+        created = init_team(git_project, [
+            checked_task("a", "python3 -c \"import no_such_module_zz\"")])
+        lead = created["lead_token"]
+        complete(git_project, "a")
+        assert pass_ok(git_project, "t", "a", lead)["status"] == "in_progress"
+        end = "name that interpreter in the criterion: \"$AGENT_TEAMS_PYTHON\" -m ..."
+        assert engine.op_read(git_project, "t", "w1")[0]["text"].rstrip().endswith(end)
+        assert engine.op_inspect(git_project, "t", "a")["attempts"][0]["feedback"] \
+            .rstrip().endswith(end)
+
     def test_pass_allowed_when_machine_green(self, git_project):
         (git_project / "check.py").write_text(
             "import sys\nsys.exit(0)\n", encoding="utf-8")
@@ -336,6 +350,31 @@ class TestTheEnvironmentOfACheck:
         kept, hint = result["output"].split("\n[agent-teams]")
         assert len(kept) == 2000 and "$AGENT_TEAMS_PYTHON" in hint
 
+    def test_a_check_that_passed_is_kept_as_a_fact(self, git_project):
+        """Seen on a live team: a merge with no check command and one with
+        a check that passed left the same record, so the board could say
+        nothing about either."""
+        from agent_teams import dashboard_data
+        created = init_team(git_project, [checked_task("a", "exit 0")])
+        lead = created["lead_token"]
+        complete(git_project, "a")
+        pass_ok(git_project, "t", "a", lead)
+
+        def story() -> str:
+            return dashboard_data.snapshot(git_project, "t", lang="ru")["integration"]["story"]
+
+        plain = engine.op_integrate(git_project, "t", lead)
+        assert plain["ok"] is True and plain["check"] is None
+        assert story() == ("Отдельные результаты объединены в один. "
+                           "Осталось подтвердить применение изменений к проекту.")
+        # The integration that stands now decides: this one had a check.
+        checked = engine.op_integrate(git_project, "t", lead,
+                                      check_command="python -c \"print('66 passed')\"")
+        assert checked["ok"] is True
+        assert checked["check"] == {"exit_code": 0, "output": "66 passed\n"}
+        assert story() == ("Отдельные результаты объединены в один и прошли итоговую проверку. "
+                           "Осталось подтвердить применение изменений к проекту.")
+
     def test_the_integration_check_runs_in_the_same_environment(self, git_project):
         created = init_team(git_project, [checked_task("a", "exit 0")])
         lead = created["lead_token"]
@@ -388,10 +427,18 @@ class TestAnEmptyResult:
         with sqlite3.connect(git_project / ".agent-teams" / "t" / "state.db") as conn:
             stored = json.loads(conn.execute(
                 "SELECT report_json FROM verification_attempts").fetchone()[0])
-        assert stored["criteria"] == []
+        assert stored["machine"] == []
         assert stored["forced_failures"] == ["the result is empty: the submission changes "
                                              "no file, the task promised out/a.md"]
         assert engine.op_status(git_project, "t")["tasks"][0]["status"] == "in_progress"
+
+    def test_the_board_says_it_in_its_simple_level_too(self, git_project):
+        from agent_teams import dashboard_data
+        lead, claim, handed = self.empty_hand_over(git_project)
+        assert handed["empty"] is True
+        snap = dashboard_data.snapshot(git_project, "t", lang="ru")
+        [line] = [e for e in snap["events"] if e["type"] == "task_submitted"]
+        assert line["detail"] == "результат пуст: ни один файл не изменён"
 
     def test_work_delivered_later_clears_it(self, git_project):
         lead, claim, handed = self.empty_hand_over(git_project)

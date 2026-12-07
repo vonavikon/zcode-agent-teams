@@ -8,8 +8,8 @@ the mechanism details; when they disagree with this file, this file wins.
 
 | Artifact | Where | Current |
 |---|---|---|
-| Plugin | plugin.json, marketplace.json | 2.1.0a6 |
-| Engine | agent_teams/version.py ENGINE_VERSION | 2.1.0a6 |
+| Plugin | plugin.json, marketplace.json | 2.1.0a7 |
+| Engine | agent_teams/version.py ENGINE_VERSION | 2.1.0a7 |
 | Task specification format | agent_teams/version.py SPEC_VERSION | 1.1 |
 | SQLite schema | storage.SCHEMA_VERSION (PRAGMA user_version) | 4 |
 | Verification report | verification.REPORT_SCHEMA_VERSION | 1.0 |
@@ -92,7 +92,12 @@ apply (or a shared-mode integrate) actually landed. `aborted` is a run
 the lead stopped (`abort`, since 2.1.0a6): every task that was not
 finished is cancelled as `cancel` would cancel it, and the run is
 closed; the results accepted before can still be integrated, and the
-run is never resumed: to go on, the team is built again.
+run is never resumed: to go on, the team is built again. The stop is a
+fact of the run and outlives the statuses that follow it (since
+2.1.0a7): `stopped_at` on the run's record and a `team_aborted` event.
+A stopped team whose accepted results were then merged and applied is
+`finished`, and the board, the report and the comparison say that it
+was stopped and that part of its plan was cancelled.
 
 ## 6. Execution lifecycle
 
@@ -102,7 +107,11 @@ specification first (section 19). claim checks roles and dependencies,
 prints the
 execution token, creates the per-attempt workspace and branch from the
 task's last verified checkpoint or the run base, sets the lease.
-heartbeat refreshes activity. submit demands a clean worktree
+heartbeat refreshes the lease of the stage its token belongs to (since
+2.1.0a7): an executor may hold two stages in work at once, one
+returned by a failed check and the next it took, and each token
+reaches its own stage; the row of the agent names only the last stage
+it touched. submit demands a clean worktree
 (staged/unstaged/untracked rejected with the file list, gitignored
 files exempt) whose HEAD descends from the task base, pins an immutable
 snapshot, and moves to awaiting_verification. An isolated-mode
@@ -112,10 +121,25 @@ it (section 9). The lead can hand a committed result over for a
 specialist whose token was lost, the agent crashed or the provider
 refused it (`submit --lead-token --reason`, since 2.1.0a6): the same
 rules hold as for the specialist's own submit, and the journal names
-the specialist and the lead's reason. recover requeues tasks on
+the specialist and the lead's reason. With uncommitted files in the
+specialist's workspace there is nothing to hand over: the refusal is
+worded for the lead and names the two ways (to commit in that
+workspace, vouching for the work, or to let the stage be redone
+through `recover`). recover requeues tasks on
 lease expiry, heartbeat timeout or execution timeout, fences the old
 attempt (dead token, quarantined directory), respecting the restart
-limit; it is idempotent.
+limit; it is idempotent. Its answer says where the workspace of each
+fenced attempt was kept (`quarantined`), and git forgets the moved
+worktree at once (since 2.1.0a7).
+
+A refusal names its reason (since 2.1.0a7). A `claim` on a stopped
+team is refused with `STOPPED` (`TEAM_STOPPED`) before anything is
+made for the attempt. A submit, a pulse or the lead's hand-over for a
+stage the lead cancelled says that, and says whether the team was
+stopped (`TASK_CANCELLED`): its execution token is dead, and nothing
+can be handed over or kept alive for it. A pulse whose token fits no
+stage in work names the stages that are. An executor that reads a
+reason stops; one that reads "not allowed" looks for a way around.
 
 ## 7. Workspace isolation
 
@@ -179,7 +203,10 @@ runs under is named by `AGENT_TEAMS_PYTHON` and its folder is first on
 PATH, so `python -m pytest` uses the environment the engine was
 started from and not whatever python3 the machine has first. A check
 that fails for a missing module or tool ends with one line saying
-which interpreter ran it and how to name another. A criterion must
+which interpreter ran it and how to name another; when a failed
+required criterion turns a PASS into a FAIL, that line reaches the
+executor whole behind what the check said (cut to two hundred signs,
+since 2.1.0a7). A criterion must
 still prove that the new artefact exists in the snapshot
 (`test -f <new file> && ...`) before running tests that existed before
 the task: the engine cannot know what "new" means for a task.
@@ -199,19 +226,30 @@ the type and the shape of a passed check. Whatever reads the journal
 for a person (the board does) must show the decision once and never
 "check passed" for it.
 
+What the machine checked in one verification is kept under `machine`
+in the report of that verification, whether a verifier's report came
+or not (since 2.1.0a7). A verifier's report has a `criteria` of its
+own, with other fields, and is never read as machine checks: the
+board counts what the machine ran from `machine` alone.
+
 ## 10. Recovery and heartbeat
 
 heartbeat_timeout_s bounds the silence between heartbeats;
 execution_timeout_s bounds one attempt's total duration (heartbeats
 cannot extend it); the lease is the claim-time reservation refreshed by
-heartbeats. Recovery fires on any of the three, is idempotent, preserves
+heartbeats, each for the stage of its token. A pulse that reaches no
+stage is refused with its reason (section 6), never as a stale token
+alone. Recovery fires on any of the three, is idempotent, preserves
 mailbox history, and keeps quarantined work for manual salvage.
 
 ## 11. Integration and apply
 
 integrate merges the accepted SHAs in topological DAG order into a
 fresh integration branch, optionally running a check command in the
-merged tree; conflicts and failed checks stop at integration_failed and
+merged tree; what the check said, passed or failed, is kept on the
+event of the integration (since 2.1.0a7), so the board can tell a
+merged result that passed a check from one that never had it (section
+16); conflicts and failed checks stop at integration_failed and
 never touch task snapshots or the project branch. A stage the owner
 cancelled does not stand in the way of the rest: what was accepted is
 integrated. apply fast-forwards
@@ -355,6 +393,20 @@ The words are the engine's facts, never a guess:
 - A block that recovery writes and releases in one step is not shown as
   a stop: nothing is waited from the reader.
 - A cost that is not known is said to be not known.
+- The simple level keeps what a line of the feed is made of: a
+  hand-over says for whom and why, an empty result says it is empty
+  (since 2.1.0a7).
+- Nothing says "checked" where no check ran (since 2.1.0a7): the
+  results are "merged into one", and "passed the final check" only
+  when a check command ran on the merged tree (`integrate --check`;
+  from the board none does).
+- A stopped team is one to the end (since 2.1.0a7): while its accepted
+  part waits to be applied, and after it is applied, the header, the
+  progress and the words of the integration say that the team was
+  stopped and that the cancelled stages are not in the result, in the
+  card of attention too, and its accepted results are counted over
+  every stage of the plan. The snapshot says it as a fact
+  (`run.stopped`).
 
 The API answers `/api/status` (has anything changed), `/api/snapshot`
 (the whole board), `/api/events` (with a cursor: `after` for what is
@@ -417,7 +469,10 @@ stands first, in the attention card and in the list of problems alike.
 
 On a phone the page is one column; the header stays two short rows (the
 name with the goal, then the state with the mode and the theme) because
-it is sticky and a taller one hid a quarter of the screen.
+it is sticky and a taller one hid a quarter of the screen. Nothing in
+the page pushes it sideways: the filters of the activity feed take the
+width of the screen, not the width of the longest name of a stage
+(since 2.1.0a7).
 
 The texts of the board come from one dictionary: the board opens in
 English and a field in its header switches it to Russian; the words of
@@ -489,11 +544,14 @@ so the board never edits state itself:
   "Stopped", the progress counts every stage (a stopped team is never
   "all done" over what was left of its plan), and the board offers
   nothing more to a stopped team, except the merge of the results that
-  were accepted before;
+  were accepted before. The stop stays a fact of the run once that
+  merge is applied (section 5): the run is then `finished`, and the
+  board says what part of the plan it is (since 2.1.0a7);
 - `request_check`: the board runs no agent. It leaves the lead a
   message in the team's mailbox;
 - `integrate` and `apply`: the integration gate and the apply, as from
-  the command line;
+  the command line; no check command runs from the board, and its
+  words do not say one did;
 - `budget`: the lead's budget operation with a new sum.
 
 An action with consequences (`pause`, `cancel`, `abort`, `integrate`,
@@ -517,7 +575,9 @@ specification, each an element with a stable id (`sec-goal` to
 `sec-history`), and the technical details in one `<details>` element
 that is closed by default (`sec-tech`): no identifier, commit, branch
 or path of the team's directory stands before it. A section with
-nothing to say says so in one sentence.
+nothing to say says so in one sentence. A team the lead stopped says
+so first in the section on its result, with how many stages were
+accepted and how many cancelled (since 2.1.0a7).
 
 ## 22. Size and speed
 
@@ -590,7 +650,9 @@ sent back is one of these), accepted by decision, still being checked.
 The checks are shown in the order their answers came back, one mark
 each. Every check is read from the latest check of its task; a check
 recorded behind a decision of the lead is not a check. A defect is
-named by the title of its task.
+named by the title of its task. What the machine checked is read
+from `machine` in the report of that check (section 9): the points of
+a verifier are never counted as machine checks.
 
 Spend (v2.1 spec 11). The spend is in USD, by the price of the models
 at the moment of work; the board names the currency beside the figures
@@ -627,14 +689,18 @@ level; the technical level names the integration branch, the base, the
 resulting commit, the merged commits and the clash as the engine wrote
 it. A clash is not said to be resolving itself: the specification's
 example sentence is worded as what is true here, the sources are kept
-and the integration has to be started again.
+and the integration has to be started again. A stopped team whose
+part was applied is not shown as one that finished its plan (since
+2.1.0a7), and nothing here says "checked" where no check ran.
 
 The comparison of teams (v2.1 spec 19). Only teams that declare one
 benchmark in their config (`benchmark: {"name", "executors"}`) are
 compared, and only under the same name: the same tasks, models and
 conditions are the owner's responsibility, the declaration says they
 hold. A sentence about speed or money is made only from teams that
-finished the whole set (at least two), against the smallest of them;
+finished the whole set (at least two), against the smallest of them; a
+team the lead stopped did not finish the set, whatever was accepted
+and applied (since 2.1.0a7);
 without them the board says there is nothing to compare and shows the
 rows it has. Money is compared only when the spend of both teams is
 complete. Attempts, problems and clashes between results are counted

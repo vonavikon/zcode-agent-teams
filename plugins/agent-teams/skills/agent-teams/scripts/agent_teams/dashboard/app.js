@@ -447,11 +447,12 @@
     }) || '<div class="empty">' + esc(tr("page.team.empty")) + '</div>');
   }
 
-  function renderAttention(items) {
+  function renderAttention(items, stopped) {
     $("attCount").textContent = items.length;
     $("attCount").className = "pill" + (items.length ? " state attention" : "");
     $("attCard").className = "card" + (items.length ? " attention" : "");
-    if (!items.length) { paint($("attList"), '<div class="empty">' + esc(tr("page.attention.empty")) + '</div>'); return; }
+    // A stopped team does not "manage on its own": there is nothing left to manage.
+    if (!items.length) { paint($("attList"), '<div class="empty">' + esc(tr(stopped ? "page.attention.empty_stopped" : "page.attention.empty")) + '</div>'); return; }
     paint($("attList"), fold("attList", items, function (a) {
       return '<article class="attention-item ' + esc(a.kind) + '"><h3>' + icon(a.icon) + '<span>' + esc(a.title) + '</span></h3>' +
         (a.remarks ? '<div class="remarks"><b>' + esc(tr("page.attention.remarks")) + '</b>' + esc(a.remarks) + '</div>' : '') +
@@ -1340,7 +1341,7 @@
     renderGraph(snap.tasks);
     renderTimeline(snap.timeline);
     renderActions(snap);
-    renderAttention(snap.attention);
+    renderAttention(snap.attention, !!(snap.run && snap.run.stopped));
     renderQuality(snap.quality);
     renderMoney(snap.budget, snap.cost);
     renderProblems(snap.recovery);

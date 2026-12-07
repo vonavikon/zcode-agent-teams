@@ -72,6 +72,26 @@ class TestQuality:
         assert view["problems"] == [{"task": "b", "remark": "нет оценок", "when": "2026-11-25T09:10:00Z",
                                      "attempt": 1}]
 
+    def test_the_points_of_a_verifier_are_not_machine_checks(self):
+        """Seen on a live team: a verifier's report has a "criteria" of its
+        own, and its points were counted as failed machine checks."""
+        tasks = [task("a", "completed", submitted_at="x")]
+        verifier = {"criteria": [{"criterion_id": "AC-1", "status": "pass"},
+                                 {"criterion_id": "AC-2", "status": "pass"}],
+                    "forced_failures": []}
+        view = quality_view(tasks, [check("a", 1, "pass", report=verifier)], set())
+        assert view["machine"] == {"run": 0, "passed": 0, "failed": 0, "forced": 0}
+        kept = {"machine": [{"id": "AC-1", "passed": True, "command": "test -f out/a.md"},
+                            {"id": "AC-2", "passed": False, "command": "pytest"}],
+                "forced_failures": ["required criterion AC-2 failed"]}
+        view = quality_view(tasks, [check("a", 1, "pass", report={**verifier, **kept})], set())
+        assert view["machine"] == {"run": 2, "passed": 1, "failed": 1, "forced": 1}
+        # A journal written before the engine kept a key of its own.
+        old = {"criteria": [{"id": "AC-1", "passed": True, "command": "test -f out/a.md"}],
+               "forced_failures": []}
+        assert quality_view(tasks, [check("a", 1, "pass", report=old)], set())["machine"] == {
+            "run": 1, "passed": 1, "failed": 0, "forced": 0}
+
     def test_a_failed_check_stays_a_fact_when_the_lead_then_accepts_by_decision(self):
         tasks = [task("x", "completed", submitted_at="x")]
         attempts = [check("x", 1, "fail", "нет оценок", "2026-11-25T09:01:00Z"),
@@ -86,6 +106,23 @@ class TestQuality:
         assert view["machine"] == {"run": 0, "passed": 0, "failed": 0, "forced": 0}
         assert view["story"] == ("Ни один результат не прошёл проверку с первого раза. "
                                  "1 результат принят решением руководителя команды, без проверки.")
+
+    @pytest.mark.english
+    def test_one_result_is_not_called_results_in_english(self):
+        """Seen on a live team, in the language the product opens in: "1
+        results were accepted by a decision of the team lead"."""
+        for key in ("all_first", "reworked", "by_decision", "empty"):
+            one = i18n.t(f"analytics.quality.story.{key}", n=1)
+            two = i18n.t(f"analytics.quality.story.{key}", n=2)
+            assert "1 result " in one and "results" not in one, (key, one)
+            assert "2 results " in two, (key, two)
+        done = [task("x", "completed", submitted_at="x")]
+        first = quality_view(done, [check("x", 1, "pass")], set())
+        assert first["story"] == "1 result passed the check the first time."
+        decided = quality_view(done, [check("x", 1, "pass")], {"x"}, empty=["x"])
+        assert decided["story"] == ("The results were not checked. 1 result was accepted by a "
+                                    "decision of the team lead, without a check. "
+                                    "1 result was accepted without a single file in it.")
 
     def test_when_nothing_was_checked_at_all_it_is_said_so(self):
         tasks = [task("x", "completed", submitted_at="x"), task("y", "completed", submitted_at="x")]
@@ -394,6 +431,36 @@ class TestIntegration:
         applied = integration_view(tasks, self.run("finished"), [])
         assert applied["state"] == "applied" and all(s["done"] for s in applied["steps"])
         assert applied["story"] == "Финальная версия готова: изменения внесены в проект."
+
+    def test_nothing_says_checked_where_no_check_ran(self):
+        """Seen on a live team: the board merged the results, ran no check
+        (from the board none can run) and said they were checked."""
+        tasks = [task("a", "completed")]
+        ready = integration_view(tasks, self.run("apply_pending"), [])
+        assert ready["story"] == ("Отдельные результаты объединены в один. "
+                                  "Осталось подтвердить применение изменений к проекту.")
+        checked = integration_view(tasks, self.run("apply_pending"), [], checked=True)
+        assert checked["story"] == ("Отдельные результаты объединены в один и прошли итоговую проверку. "
+                                    "Осталось подтвердить применение изменений к проекту.")
+
+    def test_a_stopped_team_is_one_after_its_results_are_applied_too(self):
+        """Seen on a live team: once the accepted part was applied, the run
+        was "finished" and the board read as if the whole plan were done."""
+        tasks = [task("a", "completed"), task("b", "cancelled"), task("c", "cancelled")]
+        ready = integration_view(tasks, self.run("apply_pending"), [], stopped=True)
+        assert ready["story"] == ("Команда остановлена. Принятые до остановки результаты "
+                                  "объединены в один. Осталось подтвердить применение изменений "
+                                  "к проекту; отменённые этапы в них не вошли.")
+        # Every stage of the plan is counted: "1 of 1" would read as the whole of it.
+        assert (ready["accepted"], ready["total"]) == (1, 3)
+        assert [s["text"] for s in ready["steps"]] == ["1 из 3", "да", "ещё нет"]
+        applied = integration_view(tasks, self.run("finished"), [], stopped=True)
+        assert applied["state"] == "applied" and all(s["done"] for s in applied["steps"])
+        assert applied["story"] == ("Команда была остановлена. Принятое до остановки применено "
+                                    "к проекту; отменённые этапы в него не вошли.")
+        # The status alone says it while the run is stopped.
+        stopped = integration_view(tasks, self.run("aborted"), [])
+        assert stopped["story"].startswith("Команда остановлена. Принятые результаты (1 из 3 этапов)")
 
     def test_a_conflict_is_shown_with_what_came_of_it(self):
         events = [item(1, "task_claimed"),

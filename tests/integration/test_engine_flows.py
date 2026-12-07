@@ -223,6 +223,36 @@ class TestAuthority:
             engine.op_claim(project, "t", "a", "v")
 
 
+class TestAnExecutorWithTwoStagesInHand:
+    """Seen on a live team: an executor holds a stage returned by a failed
+    check and the next stage it took meanwhile. Both are in work, both
+    tokens are valid, and a pulse sent with either must reach its own
+    stage: the row of the agent names only the last one it touched."""
+
+    def two_in_work(self, project) -> tuple[str, dict, dict]:
+        created = init_team(project, [task("a", "w1"), task("b", "w1")])
+        first = engine.op_claim(project, "t", "a", "w1")
+        engine.op_submit(project, "t", "a", "w1", first["execution_token"])
+        second = engine.op_claim(project, "t", "b", "w1")
+        engine.op_verify(project, "t", "a", "fail", "не то", created["lead_token"])
+        statuses = {t["id"]: t["status"] for t in engine.op_status(project, "t")["tasks"]}
+        assert statuses == {"a": "in_progress", "b": "in_progress"}
+        return created["lead_token"], first, second
+
+    def test_the_pulse_of_each_stage_reaches_it(self, project):
+        _lead, first, second = self.two_in_work(project)
+        assert engine.op_heartbeat(project, "t", "w1", first["execution_token"])["task"] == "a"
+        assert engine.op_heartbeat(project, "t", "w1", second["execution_token"])["task"] == "b"
+        # The returned stage is handed in again: the other one is alive as before.
+        engine.op_submit(project, "t", "a", "w1", first["execution_token"])
+        assert engine.op_heartbeat(project, "t", "w1", second["execution_token"])["task"] == "b"
+
+    def test_a_token_that_fits_no_stage_in_work_is_said_to_be_that(self, project):
+        _lead, _first, _second = self.two_in_work(project)
+        with pytest.raises(PermissionDenied, match="no task in work of w1: a, b"):
+            engine.op_heartbeat(project, "t", "w1", "a-token-of-nobody")
+
+
 class TestGuards:
     def test_submit_requires_awaiting_flow(self, project):
         created = init_team(project, [task("a", "w1")])

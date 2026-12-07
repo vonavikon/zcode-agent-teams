@@ -216,7 +216,7 @@ class TestThePageIsSafeWithAnyData:
 class TestItSpeaksInWholeWords:
     @pytest.mark.parametrize("progress, story", [
         ({"done": 6, "active": 0, "needs_attention": 0, "total": 6, "percent": 100},
-         "Все задачи выполнены. Результат проверен и готов."),
+         "Все задачи выполнены. Результат готов."),
         ({"done": 0, "active": 0, "needs_attention": 0, "total": 0, "percent": 0},
          "В плане пока нет задач."),
         ({"done": 1, "active": 2, "needs_attention": 3, "total": 6, "percent": 17},
@@ -253,7 +253,13 @@ class TestItSpeaksInWholeWords:
         running = dict(stopped, stopped=False, cancelled=0, total=1, percent=100)
         plain = run("render", [snapshot(progress=running)])["dom"]
         assert "Снято" not in plain["counters"]["html"]
-        assert plain["storyLine"]["text"] == "Все задачи выполнены. Результат проверен и готов."
+        assert plain["storyLine"]["text"] == "Все задачи выполнены. Результат готов."
+        # With nothing left to decide, a stopped team is not said to cope on its own.
+        halted = run("render", [snapshot(progress=stopped, run={
+            "state": "Остановлена", "hint": "руководитель команды остановил её",
+            "stopped": True})])["dom"]
+        assert "Команда остановлена." in halted["attList"]["html"]
+        assert "справляется" not in halted["attList"]["html"]
 
     def test_the_header_names_the_project_its_goal_and_when_it_began(self):
         dom = run("render", [snapshot()])["dom"]
@@ -1595,3 +1601,17 @@ class TestEveryStateAndTheEmptyStates:
         assert "Ничего не требует вашего решения" in dom["attList"]["html"]
         assert out["console"] == []
 
+
+class TestThePhoneScreen:
+    """What a live team showed on a phone (390px): the page scrolled
+    sideways, because a filter of the activity feed was as wide as the
+    longest name of a stage."""
+
+    def test_the_filters_of_the_feed_cannot_push_the_page_sideways(self):
+        css = (DASH / "app.css").read_text(encoding="utf-8")
+        # A select is as wide as its longest option: it needs a ceiling,
+        # and its row needs leave to be narrower than what it holds.
+        assert re.search(r"\.feed-tools \{ flex: 1 1 100%; min-width: 0; \}", css)
+        assert re.search(r"\.feed-tools select \{ max-width: 100%; min-width: 0; \}", css)
+        phone = css[css.index("@media (max-width: 640px)"):]
+        assert ".feed-tools select { flex: 1 1 100%; width: 100%; }" in phone

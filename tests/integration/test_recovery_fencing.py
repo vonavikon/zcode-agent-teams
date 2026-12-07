@@ -126,6 +126,26 @@ class TestFencing:
         assert new_claim["workspace"] != claim["workspace"]
         assert Path(new_claim["workspace"]).parts[-2] == "2"
 
+    def test_the_answer_says_where_the_uncommitted_work_was_kept(self, git_project):
+        """Seen on a live team: the specialist died before its commit, the
+        workspace was put aside, and the answer of recover said nothing
+        about where: the lead could not find the files for salvage."""
+        created = init_team(git_project)
+        claim = engine.op_claim(git_project, "t", "a", "w1")
+        (Path(claim["workspace"]) / "out" / "a.md").write_text("partial\n", encoding="utf-8")
+        set_task(git_project, "a", lease_expires_at=ago(minutes=5))
+        entry = engine.op_recover(git_project, "t", created["lead_token"])["recovered"][0]
+        kept = Path(entry["quarantined"])
+        assert kept.is_dir() and kept.name.startswith("1-")
+        assert (kept / "workspace" / "out" / "a.md").read_text(
+            encoding="utf-8") == "partial\n"
+        with open_store(git_project / ".agent-teams" / "t") as store:
+            assert store.get_task("t", "a")["metadata"]["quarantine_dir"] == str(kept)
+        # The worktree that was moved is not left registered as one: git
+        # would list it as prunable until somebody pruned.
+        listed = git(git_project, "worktree", "list", "--porcelain")
+        assert listed.count("worktree ") == 1 and "prunable" not in listed
+
     def test_two_executors_one_task(self, git_project):
         created = init_team(git_project)
         engine.op_claim(git_project, "t", "a", "w1")

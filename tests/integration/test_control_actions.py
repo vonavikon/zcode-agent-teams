@@ -326,17 +326,168 @@ class TestAbort:
         assert not (team["root"] / "out" / "b.md").exists()
         assert run_row(team)["status"] == "finished"
 
+    def test_an_executor_of_a_stopped_team_is_told_why(self, team):
+        """Seen on a live team: stopped from the board, the executor read
+        "invalid or stale execution token", went looking for a better one
+        and kept writing into a workspace that had been moved away."""
+        claim = engine.op_claim(team["root"], "t", "a", "w1")
+        deliver(team, claim, "a", "отчёт\n")
+        engine.op_abort(team["root"], "t", team["lead"])
+        why = "task a was cancelled by the lead and the team was stopped"
+        with pytest.raises(StateRejected, match=why) as handed:
+            engine.op_submit(team["root"], "t", "a", "w1", claim["execution_token"])
+        assert handed.value.detail["code"] == "TASK_CANCELLED"
+        with pytest.raises(StateRejected, match=why) as pulse:
+            engine.op_heartbeat(team["root"], "t", "w1", claim["execution_token"])
+        assert pulse.value.detail["code"] == "TASK_CANCELLED"
+        with pytest.raises(StateRejected, match=why):
+            engine.op_submit_for(team["root"], "t", "a", team["lead"], "it is silent")
+        # A stage of a stopped team is not "not allowed now": the team
+        # is not resumed, and the answer says so before anything else.
+        with pytest.raises(StateRejected, match="STOPPED: the lead stopped team t") as again:
+            engine.op_claim(team["root"], "t", "c", "w1")
+        assert again.value.detail["code"] == "TEAM_STOPPED"
+        assert task_row(team, "a")["status"] == task_row(team, "c")["status"] == "cancelled"
+
+    def test_a_stage_cancelled_while_the_team_goes_on_is_told_apart(self, team):
+        claim = engine.op_claim(team["root"], "t", "a", "w1")
+        deliver(team, claim, "a", "отчёт\n")
+        engine.op_cancel(team["root"], "t", "a", team["lead"], "owner asked")
+        with pytest.raises(StateRejected, match="task a was cancelled by the lead:") as handed:
+            engine.op_submit(team["root"], "t", "a", "w1", claim["execution_token"])
+        assert "team was stopped" not in str(handed.value)
+        with pytest.raises(StateRejected, match="cancelled by the lead:") as pulse:
+            engine.op_heartbeat(team["root"], "t", "w1", claim["execution_token"])
+        assert pulse.value.detail == {"code": "TASK_CANCELLED", "tasks": ["a"]}
+        # The team goes on: the same specialist takes the next stage.
+        engine.op_claim(team["root"], "t", "b", "w1")
+        assert task_row(team, "b")["status"] == "in_progress"
+
+    def test_a_pulse_reaches_the_task_its_token_belongs_to(self, team):
+        """Seen on a live team: one executor with two stages in its hands.
+        Its row named only the last one, and the pulse of the first was
+        refused as a stale token."""
+        first = engine.op_claim(team["root"], "t", "a", "w1")
+        second = engine.op_claim(team["root"], "t", "b", "w1")
+        with pytest.raises(PermissionDenied,
+                           match="belongs to no task in work of w1: a, b"):
+            engine.op_heartbeat(team["root"], "t", "w1", "a-token-of-nobody")
+        assert engine.op_heartbeat(team["root"], "t", "w1",
+                                   first["execution_token"])["task"] == "a"
+        assert engine.op_heartbeat(team["root"], "t", "w1",
+                                   second["execution_token"])["task"] == "b"
+
+    def test_the_stop_is_not_forgotten_once_the_accepted_part_is_applied(self, team):
+        """Seen on a live team: with the accepted part applied, the run was
+        "finished", and the board and the report read as if the whole plan
+        were done."""
+        from agent_teams import dashboard_data
+        claim = engine.op_claim(team["root"], "t", "a", "w1")
+        deliver(team, claim, "a", "отчёт\n")
+        engine.op_submit(team["root"], "t", "a", "w1", claim["execution_token"])
+        engine.op_verify(team["root"], "t", "a", "pass", "", team["lead"],
+                         override_reason="read")
+        other = engine.op_claim(team["root"], "t", "b", "w2")
+        engine.op_abort(team["root"], "t", team["lead"])
+        # The cards of the specialists keep their cancelled stages and
+        # say the team is stopped, not "ready for the next stage".
+        halted = dashboard_data.snapshot(team["root"], "t", lang="ru")
+        no_next = "команда остановлена, следующей задачи не будет"
+        assert sorted((a["completed"], a["total"], a["state_hint"]) for a in halted["agents"]) == [
+            (0, 0, no_next), (0, 1, no_next), (1, 2, no_next)]
+        # What was accepted waits for a decision of the owner: the card
+        # says so, with what happens if nothing is done.
+        [waiting] = halted["attention"]
+        assert (waiting["kind"], waiting["title"], waiting["if_nothing"]) == (
+            "stopped", "Команда остановлена, принятое ещё не собрано в один",
+            "Принятые результаты останутся сохранёнными по отдельности и не попадут в проект.")
+        engine.op_integrate(team["root"], "t", team["lead"])
+        assert run_row(team)["status"] == "apply_pending"
+        ready = dashboard_data.snapshot(team["root"], "t", lang="ru")
+        assert ready["run"]["state"] == "Готово к применению"
+        assert ready["run"]["stopped"] is True
+        assert ready["run"]["hint"] == ("команда была остановлена; принятое до остановки "
+                                        "собрано в один, изменения ещё не внесены в проект")
+        assert ready["integration"]["story"] == (
+            "Команда остановлена. Принятые до остановки результаты объединены в один. "
+            "Осталось подтвердить применение изменений к проекту; "
+            "отменённые этапы в них не вошли.")
+        part = {"done": 1, "active": 0, "needs_attention": 0, "cancelled": 2,
+                "stopped": True, "total": 3, "percent": 33}
+        assert ready["progress"] == part
+        # The card of attention says the same: the team was stopped, not
+        # "finished the work".
+        assert [(a["kind"], a["what"]) for a in ready["attention"]] == [
+            ("apply", "Команда была остановлена. Принятое до остановки собрано в один.")]
+        engine.op_apply(team["root"], "t", team["lead"])
+        assert run_row(team)["status"] == "finished"
+        done = dashboard_data.snapshot(team["root"], "t", lang="ru")
+        assert done["run"]["state"] == "Завершено" and done["run"]["stopped"] is True
+        assert done["run"]["hint"] == ("команда была остановлена; принятое до остановки "
+                                       "применено к проекту")
+        assert done["progress"] == part
+        assert done["integration"]["story"] == (
+            "Команда была остановлена. Принятое до остановки применено к проекту; "
+            "отменённые этапы в него не вошли.")
+        page = engine.op_report(team["root"], "t", team["root"].parent / "report.html",
+                                lang="ru")
+        html = Path(page["report"]).read_text(encoding="utf-8")
+        assert "Руководитель команды остановил её: из 3 этапов принято 1, снято 2." in html
+        assert "Этапов в плане: 3. Завершено: 1, выполняется: 0, требует внимания: 0." in html
+        assert "Результаты приняты" in html and "1 из 3" in html and "1 из 1" not in html
+        # And the engine says the same: the run is "finished", and for
+        # whoever asks the team is stopped, the cancelled stage too.
+        why = "task b was cancelled by the lead and the team was stopped"
+        with pytest.raises(StateRejected, match=why):
+            engine.op_heartbeat(team["root"], "t", "w2", other["execution_token"])
+        with pytest.raises(StateRejected, match="STOPPED: the lead stopped team t"):
+            engine.op_claim(team["root"], "t", "c", "w1")
+
+    def test_the_stop_is_read_from_the_journal_of_an_older_run(self, team):
+        """A run stopped before 2.1.0a7 keeps no stop on its record. The
+        journal of the team does."""
+        from agent_teams import dashboard_data
+        claim = engine.op_claim(team["root"], "t", "a", "w1")
+        deliver(team, claim, "a", "отчёт\n")
+        engine.op_submit(team["root"], "t", "a", "w1", claim["execution_token"])
+        engine.op_verify(team["root"], "t", "a", "pass", "", team["lead"],
+                         override_reason="read")
+        engine.op_abort(team["root"], "t", team["lead"])
+        engine.op_integrate(team["root"], "t", team["lead"], apply=True)
+        with sqlite3.connect(team["db"]) as conn:
+            conn.execute("UPDATE runs SET metadata_json = '{}'")
+        snap = dashboard_data.snapshot(team["root"], "t", lang="ru")
+        assert snap["run"]["stopped"] is True
+        assert snap["run"]["hint"].startswith("команда была остановлена")
+
+    def test_a_workspace_moved_aside_is_not_left_registered(self, team):
+        claim = engine.op_claim(team["root"], "t", "a", "w1")
+        assert Path(claim["workspace"]).exists()
+        listed = git(team["root"], "worktree", "list", "--porcelain")
+        assert listed.count("worktree ") == 2
+        engine.op_cancel(team["root"], "t", "a", team["lead"])
+        # Git forgets a worktree whose folder is gone only when somebody
+        # asks it to; until then every command lists it as prunable.
+        listed = git(team["root"], "worktree", "list", "--porcelain")
+        assert listed.count("worktree ") == 1 and "prunable" not in listed
+
     def test_with_nothing_accepted_there_is_nothing_to_merge(self, team):
         from agent_teams import viewmodel
         engine.op_claim(team["root"], "t", "a", "w1")
         engine.op_abort(team["root"], "t", team["lead"])
         tasks = engine.op_status(team["root"], "t")["tasks"]
         assert viewmodel.actions_view(tasks, run={"status": "aborted"}) == []
+        from agent_teams import dashboard_data
+        assert dashboard_data.snapshot(team["root"], "t", lang="ru")["attention"] == []
 
     def test_a_paused_team_is_stopped_not_left_paused(self, team):
         engine.op_pause(team["root"], "t", team["lead"])
-        engine.op_abort(team["root"], "t", team["lead"])
-        assert json.loads(run_row(team)["metadata_json"]) == {}
+        result = engine.op_abort(team["root"], "t", team["lead"])
+        metadata = json.loads(run_row(team)["metadata_json"])
+        # The pause is gone, there is nothing to resume; what stays on
+        # the run is the stop, with the moment of it.
+        assert "paused_at" not in metadata
+        assert metadata == {"stopped_at": result["stopped_at"]}
         assert run_row(team)["status"] == "aborted"
 
     def test_only_the_lead_stops_and_only_a_team_with_something_to_stop(self, team):

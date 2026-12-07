@@ -1,5 +1,116 @@
 # Backlog
 
+## Done in 2.1.0a7: what a live run showed (2026-12-07)
+
+Found on 2026-12-07 by running a real team on the released 2.1.0a6:
+four stages, real subagents as executors and one as a verifier, the
+board with the lead's authority. What worked is in the notes of the
+run (the hand-over for a lost specialist, `recover`, a verifier that
+caught a real defect, a criterion that runs in the environment of the
+engine, the stop of a team with a live executor, the merge and the
+apply of what was accepted). What did not is below; each finding was
+confirmed against the engine or the board before anything was changed,
+and each is held by a test that failed without its fix.
+
+The engine:
+
+- A refusal names its reason. A `claim` on a stopped team is refused
+  with `STOPPED` before anything is made for the attempt; a submit, a
+  pulse or the lead's hand-over for a cancelled stage says that the
+  lead cancelled it, and whether the team was stopped
+  (`TASK_CANCELLED`). Before: "not allowed" and "invalid or stale
+  execution token", and a live executor went looking for a better
+  token and kept writing into a workspace that had been moved away.
+- A pulse reaches the stage of its token. An executor may hold two
+  stages in work at once (one returned by a failed check and the next
+  it took); the row of the agent named only the last, and the pulse of
+  the first was refused as stale. A token that fits no stage in work
+  says which stages are.
+- `recover` says where the workspace of each lost executor was kept
+  (`quarantined`). Before, the field was always empty and the files
+  had to be found through the journal.
+- The lead's hand-over of a dirty workspace is worded for the lead:
+  the specialist left N files uncommitted, and there are two ways (to
+  commit in its workspace if you vouch for the work, or to let
+  `recover` redo the stage). Before, the lead was told to "commit your
+  work first".
+- A worktree moved to quarantine is forgotten by git at once (a
+  cancelled stage, a stop, a recovery). Before, `git worktree list`
+  carried it as prunable until somebody pruned.
+- What the machine checked is kept under `machine` in the report of a
+  verification, beside the points of a verifier. Before, with a
+  verifier's report it was dropped, and the board counted the
+  points of the verifier as failed machine checks (live: "two failed
+  checks" out of the verifier's two points).
+- The line that says which interpreter ran a failed check reaches the
+  executor whole through the gate. Before, the reason was cut at two
+  hundred signs and the executor read "Start the " and nothing more.
+
+The board and the report:
+
+- A stopped team stays stopped to the end. While its accepted part
+  waits to be applied, and after it is applied (the run is then
+  `finished`), the header, the progress, the words of the integration
+  and the report say that the team was stopped and how many stages
+  were cancelled. Before: "All the stages are done. The result is
+  ready", and the report counted only the stages that were left
+  ("Finished: 1 of 1 stages"), with no word of those cancelled with
+  the stop. The card of attention said "the team finished the work"
+  while the result waited to be applied, and the step "Results
+  accepted" counted "1 of 1": both count every stage of the plan now.
+  The cards of the specialists, the checker's too, said "ready for the
+  next stage" after the stop and had lost their cancelled stages ("done
+  0 of 0"): in a stopped team a card keeps every stage of its
+  specialist and says the team is stopped. The card of attention said
+  that nothing waited for the owner while accepted results waited to be
+  merged, and called the stopped team one that "manages on its own":
+  an item now says what was accepted and what happens if nothing is
+  done.
+- Four sentences of the quality card had no singular form in English,
+  the language the product opens in: "1 results were accepted by a
+  decision of the team lead" (seen on a live team).
+- The comparison of teams does not count a stopped team as one that
+  finished the set, whatever was accepted and applied.
+- Nothing says "checked" where no check ran: from the board the
+  results are "merged into one"; "passed the final check" is said only
+  when `integrate --check` ran. The engine keeps what a passed check
+  said on the event of the integration (it kept nothing before, so a
+  merge with a check and one without left the same record).
+- The simple level of the feed keeps the line of a hand-over (for
+  whom, why) and of an empty result. Before, both said nothing.
+- On a phone (390px) the page no longer scrolls sideways: the filters
+  of the feed take the width of the screen and not the width of the
+  longest name of a stage.
+
+The playbook says what an executor does on such a refusal (it stops
+and finds no other token), and that one name means one process.
+
+## Open, found in the live run (2026-12-07)
+
+- The stop from the board can go without a reason, and a live executor
+  never learns why: the journal says "stopped by the lead" and nothing
+  more. Proposed: the board asks for a reason when the owner stops the
+  team, and the refusal of the engine repeats it to the executors. The
+  owner's decision.
+- An executor that is working when its team is stopped learns it only
+  at its next command: its workspace has been moved away, the write
+  fails, and it is left to guess. Proposed: a short note where the
+  workspace was, saying that the team was stopped. Whether anything may
+  be left in a folder that was moved aside is the owner's decision.
+- A stage that waits for a slow check is shown as "not answering"
+  after `heartbeat_timeout_s` (the rule of section 16: a stage is in
+  work only while its executor answers): the executor has handed the
+  result in and has no reason to send a pulse. Seen with a check of
+  about a minute. Proposed: a stage on check is not judged by the
+  pulse of its executor. The owner's decision.
+- Two executors started under one name are two processes with one row:
+  the engine cannot tell them apart and the board shows one
+  specialist. The playbook says one process per name. Whether the
+  engine should refuse a second claim under a name that already has a
+  stage in work is open: an obedient executor may hold two stages too.
+- The VirusTotal badge is bound to the commit of 2.1.0a6 (`1857a8e`);
+  the tarball of this release has not been scanned.
+
 ## Done in 2.1.0a6: five engine defects from a real team (2026-12-03)
 
 Found on 2026-11-25 by driving the engine as a lead; each one cost
@@ -422,6 +533,9 @@ The engine received 30 findings in its first run (examples/demo-run/findings-*.m
 
 ## Minor (open)
 
+- `quality.merge_branches` has no caller: the engine merges the
+  accepted SHAs through `merge_shas`. It keeps a second copy of the
+  check logic (changed with it in 2.1.0a7); remove it.
 - The dead "verifying" status: verify accepts it, but nothing assigns it (findings-code m1). It can be removed
 - Round limit is off by one: with MAX_ROUNDS = 2 a task is blocked on the third failed verification, because the counter is compared before it is incremented. Fix together with configurable limits in v0.3.0
 

@@ -57,9 +57,13 @@ _META_KEYS = ("changed_files", "workspace_violations", "quarantine_dir",
               "quarantined_at", "submission_id", "uncommitted_changes")
 # Keys of event metadata safe to expose in the simple level. The remark of
 # a checker is the one the reader is sent to when a task is blocked.
+# "on_behalf_of" (the lead's hand-over for a lost specialist) and
+# "empty_result" are read by the feed of the simple level too: a
+# specialist's id and a flag, and without them the line said nothing.
 _EVENT_META_KEYS = ("reason", "violations", "conflicts", "restarts",
                     "override", "override_reason", "applied", "applied_at",
-                    "feedback", "failures", "attempt")
+                    "feedback", "failures", "attempt", "on_behalf_of",
+                    "empty_result")
 
 # A file of a result the board shows as text, and one it shows as a
 # picture. Anything else is offered as a download, never rendered: a
@@ -279,6 +283,24 @@ def snapshot(project_root: Path, team: str, *, level: str = "simple",
             "SELECT seq, event_id, run_id, task_id, actor_id, event_type,"
             " timestamp, metadata_json, hash FROM events WHERE team_id = ?"
             " ORDER BY seq", (team,)).fetchall()
+        # The stop is a fact of the run (engine.op_abort keeps it on the
+        # run's record) and outlives the statuses that follow it: a
+        # stopped team whose accepted results were merged and applied is
+        # "finished", and must not read as if the whole plan were done.
+        stopped = bool(run and (
+            (run.get("metadata") or {}).get("stopped_at")
+            or any(r["event_type"] == "team_aborted" and r["run_id"] == run["id"]
+                   for r in raw_events)))
+        # A check command ran on the merged result and passed
+        # (team.py integrate --check): the engine keeps it on the event
+        # of the integration that stands now. From the board no check
+        # ever runs, and the words of the board must not say "checked"
+        # then. A journal written before 2.1.0a7 has no such record.
+        merged = [r for r in raw_events if r["event_type"] == "workspace_integrated"
+                  and run is not None and r["run_id"] == run["id"]]
+        check = ((_decode(merged[-1]).get("metadata") or {}).get("check") or {}) \
+            if merged else {}
+        checked = isinstance(check, dict) and check.get("exit_code") == 0
 
     for t in tasks:
         meta = t.get("metadata")
@@ -322,7 +344,8 @@ def snapshot(project_root: Path, team: str, *, level: str = "simple",
     # The checker is a specialist of the team too; the engine keeps no
     # agent row for one without tasks of its own.
     cards = [(a["id"], viewmodel.agent_view(a, tasks, level=level, now=now,
-                                            threshold_s=threshold, name=numbered[a["id"]]))
+                                            threshold_s=threshold, name=numbered[a["id"]],
+                                            stopped=stopped))
              for a in agents]
     verifiers = tuple(sorted({a["verifier"] for a in attempts if a.get("verifier")}))
     # Tasks whose result the lead accepted by decision: an attempt the
@@ -335,7 +358,8 @@ def snapshot(project_root: Path, team: str, *, level: str = "simple",
         if isinstance(meta, dict) and meta.get("override"):
             accepted_by_lead.add(row["task_id"])
     if attempts or any(t["status"] == "awaiting_verification" for t in tasks):
-        checker = viewmodel.verifier_view(tasks, attempts, accepted_by_lead)
+        checker = viewmodel.verifier_view(tasks, attempts, accepted_by_lead,
+                                          stopped=stopped)
         if level == "advanced":
             checker["tech"] = {"verifiers": list(verifiers)}
         cards.append((verifiers, checker))
@@ -398,6 +422,14 @@ def snapshot(project_root: Path, team: str, *, level: str = "simple",
                     "number": run["number"], "started_at": run["started_at"],
                     "finished_at": run.get("finished_at"), "paused": paused}
         run_view["kind"] = "attention" if paused else _RUN_KIND.get(run["status"], "busy")
+        run_view["stopped"] = stopped
+        if stopped and run["status"] in ("apply_pending", "finished"):
+            # The result of a stopped team is part of its plan; the
+            # generic words would read as the whole of it.
+            run_view["hint"] = i18n.t(
+                "viewmodel.run_state.stopped_finished.hint"
+                if run["status"] == "finished"
+                else "viewmodel.run_state.stopped_ready.hint")
         if paused:
             # A pause is told in the header, where the state is read first.
             run_view["state"] = i18n.t("data.run.paused")
@@ -443,7 +475,8 @@ def snapshot(project_root: Path, team: str, *, level: str = "simple",
     if level == "advanced":
         # Tokens and the price per model (spec 11.3), from the records as stored.
         cost["models"] = analytics.model_rows(usage)
-    integration = analytics.integration_view(tasks, run, events)
+    integration = analytics.integration_view(tasks, run, events,
+                                             stopped=stopped, checked=checked)
     if level == "advanced":
         # The exact versions for the technical reader (spec 13): where
         # the integration started, what it merged, what it made, and the
@@ -467,12 +500,12 @@ def snapshot(project_root: Path, team: str, *, level: str = "simple",
         "run": run_view,
         "level": level,
         "project": project_view(team_row, project_root, level),
-        "progress": viewmodel.progress(tasks, run["status"] if run else None),
+        "progress": viewmodel.progress(tasks, stopped=stopped),
         "tasks": task_views,
         "agents": [view for _ids, view in cards],
         "attention": viewmodel.attention_items(
             tasks, run, now=now, threshold_s=threshold, remarks=remarks,
-            budget=budget),
+            budget=budget, stopped=stopped),
         "events": feed,
         "last_seq": last_seq,
         "cost": cost,
@@ -609,7 +642,7 @@ def benchmark_view(project_root: Path, team: str, config: dict) -> dict | None:
                 attempts = [_decode(r) for r in conn.execute(
                     "SELECT task_id, verdict, feedback, created_at FROM verification_attempts"
                     " WHERE team_id = ? ORDER BY created_at, rowid", (row["id"],))]
-                manual, problems, conflicts = set(), 0, 0
+                manual, problems, conflicts, stopped = set(), 0, 0, False
                 for event in conn.execute(
                         "SELECT event_type, task_id, metadata_json FROM events WHERE team_id = ?",
                         (row["id"],)):
@@ -618,6 +651,8 @@ def benchmark_view(project_root: Path, team: str, config: dict) -> dict | None:
                     meta = meta if isinstance(meta, dict) else {}
                     if event["event_type"] == "verification_passed" and meta.get("override"):
                         manual.add(event["task_id"])
+                    elif event["event_type"] == "team_aborted":
+                        stopped = True
                     elif event["event_type"] == "workspace_conflict":
                         conflicts += 1
                     elif event["event_type"] in analytics.PROBLEM_EVENTS:
@@ -629,8 +664,10 @@ def benchmark_view(project_root: Path, team: str, config: dict) -> dict | None:
         ends = [p for p in (viewmodel.parse_time(t.get("completed_at")) for t in tasks) if p]
         # Finished for a comparison: every task that counts was accepted.
         # Whether the result was then applied to the project is a step of
-        # its own and not part of the measured work.
-        finished = bool(live and all(t["status"] == "completed" for t in live))
+        # its own and not part of the measured work. A team the lead
+        # stopped did not finish the set, whatever is left of it.
+        finished = bool(live and all(t["status"] == "completed" for t in live)) \
+            and not stopped
         duration = round((max(ends) - min(starts)).total_seconds(), 3) if starts and ends else 0
         cost = viewmodel.cost_view(usage)
         quality = analytics.quality_view(tasks, attempts, manual)

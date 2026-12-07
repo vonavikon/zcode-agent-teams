@@ -464,6 +464,25 @@ class TestSpecialistCards:
             {"id": "t1", "title": "Собрать отчёт", "role": "AI-аналитик", "state": "В очереди", "kind": "idle"}]
         assert view["checks"] is None
 
+    def test_in_a_stopped_team_nobody_is_ready_for_the_next_stage(self):
+        """Seen on a live team: after the stop every specialist read
+        "ready for the next stage", and their cancelled stages had
+        vanished from their cards ("done 0 of 0")."""
+        agent = {"id": "analyst", "role": "executor", "status": "idle", "restarts": 0}
+        mine = [task(assignee="analyst", owner="analyst", lens="behavior", status="completed",
+                     claimed_at=iso(500)),
+                task(assignee="analyst", lens="behavior", status="cancelled")]
+        # In a team that goes on, a stage cancelled one by one is not in
+        # the way: the specialist is done.
+        going = agent_view(agent, mine, now=NOW)
+        assert (going["state_key"], going["doing"], going["total"]) == ("done", "все его задачи приняты", 1)
+        stopped = agent_view(agent, mine, now=NOW, stopped=True)
+        assert (stopped["state"], stopped["state_hint"], stopped["doing"]) == (
+            "Свободен", "команда остановлена, следующей задачи не будет",
+            "команда остановлена, следующей задачи не будет")
+        assert (stopped["completed"], stopped["total"]) == (1, 2)
+        assert [t["state"] for t in stopped["tasks"]] == ["Принято", "Отменена"]
+
     def test_every_role_has_its_responsibility(self):
         names = set(viewmodel._ROLE_BY_LENS.values()) | {viewmodel.VERIFIER_KEY, "specialist"}
         assert all(viewmodel.role_does(name) for name in names)
@@ -521,11 +540,11 @@ class TestProgressAndCost:
         tasks = [task(status="completed"), task(status="cancelled"),
                  task(status="cancelled"), task(status="in_progress")]
         # The lead stopped the team: the cancelled stages are part of its story.
-        assert progress(tasks, run_status="aborted") == {
+        assert progress(tasks, stopped=True) == {
             "done": 1, "active": 1, "needs_attention": 0, "cancelled": 2, "stopped": True,
             "total": 4, "percent": 25}
         # Cancelled one by one while the team goes on: not in the way of the rest.
-        assert progress(tasks, run_status="active") == {
+        assert progress(tasks) == {
             "done": 1, "active": 1, "needs_attention": 0, "cancelled": 0, "stopped": False,
             "total": 2, "percent": 50}
 

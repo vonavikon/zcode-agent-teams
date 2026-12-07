@@ -345,7 +345,11 @@ main { max-width: 1180px; margin: 28px auto 0; display: grid; gap: 20px; }
 .graph-tools, .feed-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 /* The tools of the feed take a row of their own under the heading, and
    the three fields share it: wrapped one by one they left orphans. */
-.feed-tools { flex: 1 1 100%; }
+.feed-tools { flex: 1 1 100%; min-width: 0; }
+/* A select is as wide as its longest option, and a stage's name can
+   be long: without a ceiling the row ran off a phone screen (seen on
+   a live team) and the whole page scrolled sideways. */
+.feed-tools select { max-width: 100%; min-width: 0; }
 /* The language switch in the header is a field of the same family. */
 .topbar select.lang { font: inherit; font-size: 13px; color: var(--text); background: var(--surface-2); border: 1px solid var(--hairline); border-radius: 999px; padding: 6px 12px; min-width: 0;
   transition: border-color var(--t) var(--ease); }
@@ -578,7 +582,7 @@ body:has(.conn.lost) .skeleton { display: none; }
   .sheet-body { max-height: calc(92vh - 72px); }
   .team-list { grid-template-columns: 1fr; }
   .graph-tools input, .feed-tools input { width: 100%; }
-  .feed-tools select { flex: 1 1 100%; }
+  .feed-tools select { flex: 1 1 100%; width: 100%; }
   .attention-item dl { grid-template-columns: 1fr; gap: 2px; }
   .attention-item dd { margin-bottom: 8px; }
   .remarks { margin-left: 0; }
