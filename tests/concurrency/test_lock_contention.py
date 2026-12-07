@@ -11,7 +11,10 @@ def _worker(team_dir: str, increments: int, out_path: str) -> None:  # pragma: n
     from agent_teams.locking import StateLock
 
     counter = Path(out_path)
-    lock = StateLock(Path(team_dir), f"worker-{os.getpid()}", "increment")
+    # Eight processes take one lock two hundred times each. How long a
+    # turn waits belongs to the machine: the patience here is the
+    # test's own, not the engine's default of ten seconds.
+    lock = StateLock(Path(team_dir), f"worker-{os.getpid()}", "increment", timeout_s=120)
     for _ in range(increments):
         with lock:
             try:

@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 import multiprocessing as mp
-import time
 
 import pytest
 
@@ -11,11 +10,13 @@ from agent_teams import locking
 from agent_teams.errors import LockTimeoutError, StateRejected
 
 
-def _child_hold(team_dir: str, hold_s: float, out) -> None:  # pragma: no cover - subprocess
+def _child_hold(team_dir: str, release, out) -> None:  # pragma: no cover - subprocess
+    """Hold the lock until the parent says so. A fixed span would end by
+    itself on a slow machine before the parent got around to waiting."""
     lock = locking.StateLock(__import__("pathlib").Path(team_dir), "child-proc", "hold")
     with lock:
         out.put(lock.token)
-        time.sleep(hold_s)
+        release.wait(timeout=120)
 
 
 class TestAcquireRelease:
@@ -72,14 +73,22 @@ class TestAcquireRelease:
 
 
 class TestReentrancy:
-    def test_same_process_double_acquire_fails_fast(self, tmp_path):
+    def test_same_process_double_acquire_fails_fast(self, tmp_path, monkeypatch):
+        # "Fast" is read from what was raised, not from the clock. The
+        # refusal of a nested lock is a StateRejected raised before any
+        # waiting; a lock that had to wait for the outer one would
+        # answer with a LockTimeoutError once its time ran out. That
+        # time is kept short here, so such a regression fails at once.
+        monkeypatch.setenv("AGENT_TEAMS_LOCK_TIMEOUT_S", "0.2")
         with locking.StateLock(tmp_path, "lead", "outer"):
-            start = time.monotonic()
             with pytest.raises(StateRejected) as excinfo:
                 with locking.StateLock(tmp_path, "lead", "inner"):
                     pass
-            assert time.monotonic() - start < 1.0
-            assert excinfo.value.code == 2
+            assert type(excinfo.value) is StateRejected and excinfo.value.code == 2
+            assert "not reentrant" in str(excinfo.value)
+        # What was refused was the nesting, not the path: it locks again.
+        with locking.StateLock(tmp_path, "lead", "after"):
+            pass
 
     def test_registry_cleaned_after_failure(self, tmp_path):
         with pytest.raises(RuntimeError):
@@ -136,9 +145,10 @@ class TestTimeout:
     def test_timeout_with_holder_diagnostics(self, tmp_path):
         ctx = mp.get_context("spawn")
         out = ctx.Queue()
-        p = ctx.Process(target=_child_hold, args=(str(tmp_path), 3.0, out))
+        release = ctx.Event()
+        p = ctx.Process(target=_child_hold, args=(str(tmp_path), release, out))
         p.start()
-        child_token = out.get(timeout=10)
+        child_token = out.get(timeout=90)
         try:
             with pytest.raises(LockTimeoutError) as excinfo:
                 with locking.StateLock(tmp_path, "lead", "wait", timeout_s=0.5):
@@ -157,7 +167,9 @@ class TestTimeout:
                 assert "Do not delete the lock file" in message
                 assert excinfo.value.detail["holder"]["token"] == child_token
         finally:
-            p.join(timeout=10)
+            release.set()
+            p.join(timeout=60)
+        assert p.exitcode == 0
         # After the holder exits, the lock is acquirable again.
         with locking.StateLock(tmp_path, "lead", "after", timeout_s=15.0):
             pass

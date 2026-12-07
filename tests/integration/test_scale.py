@@ -89,12 +89,15 @@ class TestTheJournalIsNeverLoadedAtOnce:
 class TestItIsBuiltInTimeAndPacked:
     def test_a_hundred_stages_take_well_under_half_a_second(self, big):
         # A guard against a walk that turns quadratic, not a benchmark:
-        # the machine this runs on is not the reader's.
+        # the machine this runs on is not the reader's. What is measured
+        # is the time the process itself worked (``process_time``), not
+        # the time of the clock: on a loaded machine a process is set
+        # aside for whole seconds, and that says nothing about the walk.
         for level in ("simple", "advanced"):
-            started = time.perf_counter()
+            started = time.process_time()
             snap = dashboard_data.snapshot(big["root"], "big", level=level)
-            took = time.perf_counter() - started
-            assert took < 3.0, (level, took)
+            worked = time.process_time() - started
+            assert worked < 3.0, (level, worked)
             assert payload_kb(snap) < 1536, (level, payload_kb(snap))
 
     def test_a_big_answer_is_packed_for_a_browser_that_accepts_it(self, big):
@@ -119,19 +122,19 @@ class TestItIsBuiltInTimeAndPacked:
         server = serve(big["root"], "big", port=0)
         port = server.server_address[1]
         try:
-            started = time.perf_counter()
+            started = time.process_time()
             status, _headers, data = request(port, None, "/api/status?team=big")
-            took = time.perf_counter() - started
+            worked = time.process_time() - started
         finally:
             server.shutdown()
             server.server_close()
         assert status == 200 and json.loads(data)["last_seq"] == big["last_seq"]
-        assert took < 3.0, took
+        assert worked < 3.0, worked
 
 
 def request(port: int, accept: str | None, path: str = "/api/snapshot?team=big"):
     """One raw request, so the accepted encoding is exactly what is sent."""
-    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
     conn.putrequest("GET", path, skip_host=True, skip_accept_encoding=True)
     conn.putheader("Host", f"127.0.0.1:{port}")
     if accept:

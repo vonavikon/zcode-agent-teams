@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import time
 
+from conftest import wait_until
+
 
 def _crasher(team_dir: str, ready_path: str) -> None:  # pragma: no cover - subprocess
     from pathlib import Path
@@ -30,11 +32,11 @@ def test_uncommitted_rows_are_invisible_and_db_usable(tmp_path, spawn_ctx):
     ready = tmp_path / "ready"
     p = spawn_ctx.Process(target=_crasher, args=(str(tmp_path), str(ready)))
     p.start()
-    for _ in range(200):
-        if ready.exists():
-            break
-        time.sleep(0.05)
-    assert ready.exists()
+    # The ready file is written inside the open transaction, after its
+    # two rows: that is what the test needs. When it appears belongs to
+    # the machine, and a bound of ten seconds was one thing a loaded
+    # machine could miss.
+    assert wait_until(ready.exists)
     p.terminate()  # SIGKILL-equivalent for the purposes of this suite
     p.join(timeout=30)
 

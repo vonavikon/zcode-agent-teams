@@ -594,7 +594,7 @@ class TestOneDoorForTheBoard:
 
 def post(port: int, body, *, origin: str | None, content_type="application/json",
          raw: bytes | None = None, path: str = "/api/actions?team=t") -> tuple[int, dict]:
-    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
     data = raw if raw is not None else json.dumps(body).encode("utf-8")
     conn.putrequest("POST", path, skip_host=True, skip_accept_encoding=True)
     conn.putheader("Host", f"127.0.0.1:{port}")
@@ -623,7 +623,7 @@ class TestTheBoardActs:
         """A GET in the language these tests read, unless the path names one."""
         if lang and "lang=" not in path:
             path += ("&" if "?" in path else "?") + "lang=" + lang
-        conn = http.client.HTTPConnection("127.0.0.1", board["port"], timeout=10)
+        conn = http.client.HTTPConnection("127.0.0.1", board["port"], timeout=60)
         conn.request("GET", path)
         response = conn.getresponse()
         data = response.read()

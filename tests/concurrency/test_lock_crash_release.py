@@ -8,6 +8,8 @@ import time
 
 import pytest
 
+from conftest import wait_until
+
 
 def _holder(team_dir: str, ready_path: str, stop_path: str) -> None:  # pragma: no cover - subprocess
     from pathlib import Path
@@ -26,11 +28,7 @@ def test_lock_released_after_kill(tmp_path, spawn_ctx):
     ready, stop = tmp_path / "ready", tmp_path / "stop"
     p = spawn_ctx.Process(target=_holder, args=(str(tmp_path), str(ready), str(stop)))
     p.start()
-    for _ in range(100):
-        if ready.exists():
-            break
-        time.sleep(0.05)
-    assert ready.exists()
+    assert wait_until(ready.exists)
 
     os.kill(p.pid, signal.SIGKILL)
     p.join(timeout=10)
@@ -47,11 +45,7 @@ def test_lock_released_after_terminate(tmp_path, spawn_ctx):
     ready, stop = tmp_path / "ready2", tmp_path / "stop2"
     p = spawn_ctx.Process(target=_holder, args=(str(tmp_path), str(ready), str(stop)))
     p.start()
-    for _ in range(100):
-        if ready.exists():
-            break
-        time.sleep(0.05)
-    assert ready.exists()
+    assert wait_until(ready.exists)
 
     p.terminate()
     p.join(timeout=10)

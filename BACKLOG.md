@@ -1,5 +1,35 @@
 # Backlog
 
+## Done after 2.1.0a7: tests that wait for the engine, not for the machine (2026-12-07)
+
+The second stage of the owner's list. No failure was caught by chance:
+45 runs of the suspicious files (the suite as it was and as it is now)
+under a load average of 10 to 17 all passed. The dependencies on the
+clock were found by reading
+and shown by injection (`tests/slowmachine.py`): a stall of 3.5 seconds
+before every lock of the state failed three tests, and a child process
+starting twelve seconds late failed five and kept the whole run from
+ending. With the changes below both runs pass.
+
+- "Fails fast" for a nested lock is read from the exception raised,
+  not from a second on the clock.
+- A child that holds the lock holds it until the test says so; a fixed
+  span could be over before a slow parent got around to waiting.
+- The readiness of a child is waited for (`tests/conftest.py`,
+  `wait_until`); five and ten seconds were bounds of the machine.
+- A process a test leaves behind is ended by the suite: one holder
+  left alive kept the interpreter from exiting.
+- The guard against a walk that turns quadratic measures the time the
+  process worked, not the time of the clock.
+- Eight processes taking one lock 200 times each wait with the patience
+  of the test, not with the engine's default of ten seconds.
+- A reader a test needs between two writes is waited for after each
+  task; a local client of the board waits a minute, not ten seconds.
+
+Not verified: Windows and Linux, where the three CI jobs run; the
+injection shows the race windows, not how often a real machine hits
+them.
+
 ## Done in 2.1.0a7: what a live run showed (2026-12-07)
 
 Found on 2026-12-07 by running a real team on the released 2.1.0a6:

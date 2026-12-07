@@ -95,6 +95,27 @@ The same matrix on one machine: a virtual environment per interpreter
 from one of them. It covers the interpreters and one operating system;
 the other two are seen by CI alone.
 
+The clock of the machine (2026-12-07). A test waits for the engine,
+never for the machine: nothing in the suite puts a bound of seconds on
+the clock. What a slow or loaded machine does was injected on purpose
+(`tests/slowmachine.py`, loaded with `-p tests.slowmachine` and
+`SLOW=1`): a stall before every lock of the state, and a late start of
+a child process. On the suite as it was, the first failed three tests
+(a second on the clock for a refusal; a holder that let go after a
+fixed span), and the second failed five and kept the whole run from
+ending (a holder nobody killed went on living). With the suite as it
+is, both pass, and a child a test leaves behind is ended by the suite.
+The rules that came of it:
+
+- "fast" is read from what was raised, not from the clock;
+- a child that holds something holds it until the test says so;
+- the readiness of a child is waited for (`conftest.wait_until`), not
+  guessed in seconds;
+- a guard against a slow walk measures the time the process worked
+  (`time.process_time`), not the time of the clock;
+- a reader a test needs between two writes is waited for, not hoped
+  for.
+
 What is deliberately absent: no test calls an LLM or the network; the
 Langfuse uploader is exercised only through its idempotency and error
 paths.
