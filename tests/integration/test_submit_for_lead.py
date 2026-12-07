@@ -180,16 +180,27 @@ class TestWhatTheLeadMayNot:
         with pytest.raises(NotFoundError):
             engine.op_submit_for(team["root"], "t", "nope", team["lead"], "nothing")
         engine.op_cancel(team["root"], "t", "b", team["lead"])
-        with pytest.raises(StateRejected, match="not in the hands"):
+        with pytest.raises(StateRejected, match="task b was cancelled by the lead") as late:
             engine.op_submit_for(team["root"], "t", "b", team["lead"], "too late")
+        assert "team was stopped" not in str(late.value)
         assert submitted_events(team) == []
 
     def test_a_dirty_worktree_is_refused_as_for_the_specialist(self, team):
         claim = engine.op_claim(team["root"], "t", "a", "w1")
         commit_work(claim, "a.md", "a\n")
         (Path(claim["workspace"]) / "out" / "a.md").write_text("uncommitted\n", encoding="utf-8")
-        with pytest.raises(StateRejected, match="DIRTY_WORKTREE"):
+        with pytest.raises(StateRejected, match="DIRTY_WORKTREE") as refused:
             engine.op_submit_for(team["root"], "t", "a", team["lead"], "agent lost")
+        # Said to the lead, the one who reads it here: the specialist is
+        # gone, nobody will "commit your work first" (seen on a live
+        # team). What can be done is named, and where the files are.
+        text = str(refused.value)
+        assert "the specialist left 1 uncommitted file(s)" in text
+        assert "commit your work" not in text.lower()
+        assert "team.py recover --task a" in text and "quarantine" in text
+        assert claim["workspace"] in text and "\n  out/a.md" in text
+        assert refused.value.detail == {"code": "SUBMIT_REJECTED_DIRTY_WORKTREE",
+                                        "files": ["out/a.md"]}
         assert task_row(team, "a")["status"] == "in_progress"
         assert submitted_events(team) == []
 
@@ -215,6 +226,17 @@ class TestItIsSaidInTheFeed:
             en = viewmodel.event_view(raw, roles=roles)
         assert ru["detail"] == "от имени: Аналитик; причина: агент упал после коммита"
         assert en["detail"] == "on behalf of Аналитик; reason: агент упал после коммита"
+
+    def test_the_board_says_it_in_its_simple_level_too(self, team):
+        """Seen on a live team: the simple level of the board strips what
+        an event holds down to a list of keys, and the two the line of a
+        hand-over is made of were not on it: the line said nothing."""
+        from agent_teams import dashboard_data
+        lost_specialist(team)
+        engine.op_submit_for(team["root"], "t", "a", team["lead"], "агент упал после коммита")
+        snap = dashboard_data.snapshot(team["root"], "t", lang="ru")
+        [line] = [e for e in snap["events"] if e["type"] == "task_submitted"]
+        assert line["detail"] == "от имени: AI-специалист 1; причина: агент упал после коммита"
 
     def test_the_specialist_s_own_submit_says_nothing_about_a_hand_over(self, team):
         claim = engine.op_claim(team["root"], "t", "a", "w1")

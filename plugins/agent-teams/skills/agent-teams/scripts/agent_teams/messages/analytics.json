@@ -41,6 +41,7 @@
   },
   "analytics.quality.story.all_first": {
     "en": {
+      "one": "{n} result passed the check the first time.",
       "other": "All {n} results passed the check the first time."
     },
     "ru": {
@@ -55,6 +56,7 @@
   },
   "analytics.quality.story.reworked": {
     "en": {
+      "one": " {n} result had to be redone.",
       "other": " {n} results had to be redone."
     },
     "ru": {
@@ -65,6 +67,7 @@
   },
   "analytics.quality.story.by_decision": {
     "en": {
+      "one": " {n} result was accepted by a decision of the team lead, without a check.",
       "other": " {n} results were accepted by a decision of the team lead, without a check."
     },
     "ru": {
@@ -75,6 +78,7 @@
   },
   "analytics.quality.story.empty": {
     "en": {
+      "one": " {n} result was accepted without a single file in it.",
       "other": " {n} results were accepted without a single file in them."
     },
     "ru": {
@@ -287,8 +291,20 @@
     "ru": "Финальная версия готова: изменения внесены в проект."
   },
   "analytics.integration.story.ready": {
-    "en": "The separate results are merged into one and checked. What is left is to confirm applying the changes to the project.",
-    "ru": "Отдельные результаты объединены в один и проверены. Осталось подтвердить применение изменений к проекту."
+    "en": "The separate results are merged into one. What is left is to confirm applying the changes to the project.",
+    "ru": "Отдельные результаты объединены в один. Осталось подтвердить применение изменений к проекту."
+  },
+  "analytics.integration.story.ready_checked": {
+    "en": "The separate results are merged into one and passed the final check. What is left is to confirm applying the changes to the project.",
+    "ru": "Отдельные результаты объединены в один и прошли итоговую проверку. Осталось подтвердить применение изменений к проекту."
+  },
+  "analytics.integration.story.stopped_ready": {
+    "en": "The team is stopped. The results accepted before the stop are merged into one. What is left is to confirm applying the changes to the project; the cancelled stages are not in them.",
+    "ru": "Команда остановлена. Принятые до остановки результаты объединены в один. Осталось подтвердить применение изменений к проекту; отменённые этапы в них не вошли."
+  },
+  "analytics.integration.story.stopped_applied": {
+    "en": "The team was stopped. What was accepted before the stop is applied to the project; the cancelled stages are not in it.",
+    "ru": "Команда была остановлена. Принятое до остановки применено к проекту; отменённые этапы в него не вошли."
   },
   "analytics.integration.story.conflict": {
     "en": "The results could not be merged. The original versions are kept. The contradiction has to be resolved and the merge started again.",

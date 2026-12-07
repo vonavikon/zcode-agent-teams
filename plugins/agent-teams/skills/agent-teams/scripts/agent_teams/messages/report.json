@@ -216,6 +216,10 @@
     "en": "Stages in the plan: {total}. Done: {done}, in progress: {active}, needs attention: {attention}.",
     "ru": "Этапов в плане: {total}. Завершено: {done}, выполняется: {active}, требует внимания: {attention}."
   },
+  "report.result.stopped": {
+    "en": "The lead stopped the team: of {total} stages {done} were accepted and {cancelled} cancelled. What was accepted before the stop is what went into the result.",
+    "ru": "Руководитель команды остановил её: из {total} этапов принято {done}, снято {cancelled}. В результат вошло то, что приняли до остановки."
+  },
   "report.result.made_by": {
     "en": "What the team prepared",
     "ru": "Что подготовила команда"

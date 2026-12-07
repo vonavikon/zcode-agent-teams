@@ -352,8 +352,8 @@
     "ru": "В плане пока нет задач."
   },
   "page.progress.story.all_done": {
-    "en": "All the stages are done. The result is checked and ready.",
-    "ru": "Все задачи выполнены. Результат проверен и готов."
+    "en": "All the stages are done. The result is ready.",
+    "ru": "Все задачи выполнены. Результат готов."
   },
   "page.progress.story.team_stopped": {
     "en": "The team is stopped. Stages accepted: {done} of {total}, cancelled: {cancelled}.",
@@ -527,6 +527,10 @@
   "page.attention.empty": {
     "en": "Nothing needs your decision. The team is managing on its own.",
     "ru": "Ничего не требует вашего решения. Команда справляется сама."
+  },
+  "page.attention.empty_stopped": {
+    "en": "Nothing needs your decision. The team is stopped.",
+    "ru": "Ничего не требует вашего решения. Команда остановлена."
   },
   "page.attention.remarks": {
     "en": "The checker's remarks",
@@ -1264,8 +1268,8 @@
     "ru": "Результаты объединены и применены к проекту."
   },
   "page.action.integrated": {
-    "en": "The results are merged and checked. What is left is to apply them to the project.",
-    "ru": "Результаты объединены и проверены. Осталось применить их к проекту."
+    "en": "The results are merged into one. What is left is to apply them to the project.",
+    "ru": "Результаты объединены в один. Осталось применить их к проекту."
   },
   "page.action.budget_changed": {
     "en": "The budget is changed: {amount}.",

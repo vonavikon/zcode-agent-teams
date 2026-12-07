@@ -418,6 +418,16 @@ def op_claim(root: Path, team: str, task_id: str, by: str) -> dict:
             project_root = Path(team_row["project_root"])
             isolated = _isolated(project_root, config)
             dep_base = _dependency_base(store, team, task, inherit=isolated)
+            run = _current_run(store, team)
+            if _run_stopped(run):
+                # Named before the edge of the state machine is: an
+                # executor that reads "not allowed" goes looking for a
+                # way around, one that reads "stopped" stops.
+                raise StateRejected(
+                    f"STOPPED: the lead stopped team {team}, and a stopped team "
+                    f"is not resumed; task {task_id} cannot be claimed. To go "
+                    "on with the work the team is built again",
+                    detail={"code": "TEAM_STOPPED"})
             statemachine.assert_transition(
                 task["status"], statemachine.TaskStatus.IN_PROGRESS,
                 task_id=task_id)
@@ -435,7 +445,6 @@ def op_claim(root: Path, team: str, task_id: str, by: str) -> dict:
                                      dep_base, team_row.get("base_commit"),
                                      by=by)
                 start = _attempt_start(project_root, task, base)
-            run = _current_run(store, team)
             workspace = _prepare_workspace(root, d, team, task, config,
                                            base=base, start=start,
                                            run_id=run["id"])
@@ -690,6 +699,9 @@ def op_submit(root: Path, team: str, task_id: str, by: str, token: str) -> dict:
             task = store.get_task(team, task_id)
             if task is None:
                 raise NotFoundError(f"task not found: {task_id}")
+            if task["status"] == "cancelled":
+                raise StateRejected(_cancelled_text(store, team, [task_id]),
+                                    detail=_cancelled_detail([task_id]))
             if task["owner"] != by:
                 raise PermissionDenied(
                     f"task {task_id} is owned by {task['owner']!r}, not {by!r}")
@@ -725,15 +737,84 @@ def op_submit_for(root: Path, team: str, task_id: str, lead_token: str | None,
             if task is None:
                 raise NotFoundError(f"task not found: {task_id}")
             if task["status"] != "in_progress" or not task.get("owner"):
+                if task["status"] == "cancelled":
+                    raise StateRejected(_cancelled_text(store, team, [task_id]),
+                                        detail=_cancelled_detail([task_id]))
                 raise StateRejected(
                     f"task {task_id} is not in the hands of a specialist "
                     f"(status={task['status']}, owner={task.get('owner')!r}); "
                     "there is nothing to hand over for it")
-            return _submit(store, d, team, task, actor="lead",
-                           initiator=statemachine.LEAD,
-                           behalf=task["owner"], reason=reason.strip())
+            try:
+                return _submit(store, d, team, task, actor="lead",
+                               initiator=statemachine.LEAD,
+                               behalf=task["owner"], reason=reason.strip())
+            except StateRejected as exc:
+                if (exc.detail or {}).get("code") != "SUBMIT_REJECTED_DIRTY_WORKTREE":
+                    raise
+                # The same refusal, said to the one who reads it here: the
+                # specialist is gone, nobody will "commit your work first".
+                files = exc.detail.get("files") or []
+                raise StateRejected(
+                    "SUBMIT_REJECTED_DIRTY_WORKTREE: the specialist left "
+                    f"{len(files)} uncommitted file(s), and a result is what "
+                    "it committed; there is nothing to hand over as it stands. "
+                    "Either commit in its workspace yourself, if you vouch for "
+                    f"the work ({task.get('workspace_path')}), or wait until "
+                    "it falls silent and redo the stage: team.py recover "
+                    f"--task {task_id} (its files are kept in quarantine). "
+                    "Uncommitted files:\n  "
+                    + "\n  ".join(files[:20])
+                    + (f"\n  ... and {len(files) - 20} more" if len(files) > 20 else ""),
+                    detail=exc.detail) from exc
     finally:
         store.close()
+
+
+def _cancelled_detail(task_ids: list[str]) -> dict:
+    """The machine-readable form of a refusal for a cancelled task: one
+    code wherever it is raised from."""
+    return {"code": "TASK_CANCELLED", "tasks": list(task_ids)}
+
+
+def _run_stopped(run: dict | None) -> bool:
+    """Whether the lead stopped this run. The stop outlives the statuses
+    that follow it: once the accepted results are applied the run is
+    "finished", and a stopped team it stays."""
+    if run is None:
+        return False
+    return (run["status"] == "aborted"
+            or bool((run.get("metadata") or {}).get("stopped_at")))
+
+
+def _cancelled_text(store: Store, team: str, task_ids: list[str]) -> str:
+    """Why nothing can be done for a task the lead cancelled, in so many
+    words. An executor that reads "invalid token" looks for a better
+    token; one that reads this stops."""
+    stopped = _run_stopped(_current_run(store, team))
+    return (f"task {', '.join(task_ids)} was cancelled by the lead"
+            + (" and the team was stopped" if stopped else "")
+            + ": its execution token is dead, nothing can be handed over or "
+            "kept alive for it, stop working on it")
+
+
+def _task_of_token(store: Store, team: str, by: str, token: str) -> dict | None:
+    """The task an execution token belongs to: in work, or on check.
+
+    An executor may hold two tasks in work at once: one returned by a
+    failed check and the next one it took meanwhile. The agent's row
+    names only the last task it touched, so the token is what names the
+    attempt: it is unique, and claim prints it once. Only a task in work
+    or on check is looked for: one closed yesterday is not woken up by
+    the token it once held.
+    """
+    if not token:
+        return None
+    wanted = _sha256(token)
+    for status in ("in_progress", "awaiting_verification"):
+        for task in store.list_tasks(team, status=status):
+            if task["owner"] == by and task["execution_token_hash"] == wanted:
+                return task
+    return None
 
 
 def _submit(store: Store, d: Path, team: str, task: dict, *, actor: str,
@@ -971,7 +1052,12 @@ def op_verify(root: Path, team: str, task_id: str, verdict: str,
                     verdict = "fail"
                     feedback = ("Quality Gate override: " + "; ".join(forced))
                 report = dict(report or {})
-                report.setdefault("criteria", criteria_report)
+                # What the machine checked, always under the engine's own
+                # key. Seen on a live team: under "criteria" it was dropped
+                # whenever a verifier's report came (that has a "criteria"
+                # of its own), and the board counted the verifier's points
+                # as failed machine checks.
+                report["machine"] = criteria_report
                 report.setdefault("forced_failures", forced)
 
                 if verdict == "pass" and submission is not None:
@@ -1168,6 +1254,7 @@ def _fence_attempt(store: Store, d: Path, team: str, task: dict) -> str | None:
     # Outside the transaction.
     fenced = workspaces.quarantine_attempt(d, task["id"], task["attempt"])
     if fenced is not None:
+        workspaces.forget_moved_worktrees(Path(d).parents[1])
         with store.transaction():
             store.update_task(
                 team, task["id"], workspace_path=None, branch=None,
@@ -1244,8 +1331,13 @@ def op_abort(root: Path, team: str, lead_token: str, reason: str = "") -> dict:
                 # and the header must not say both.
                 metadata = dict(run.get("metadata") or {})
                 metadata.pop("paused_at", None)
+                # The stop is a fact of the run and stays one after its
+                # accepted results are merged and applied: the status
+                # then says "finished", this says finished after a stop.
+                stopped_at = now_iso()
+                metadata["stopped_at"] = stopped_at
                 store.update_run(run["id"], status="aborted",
-                                 finished_at=now_iso(), metadata=metadata)
+                                 finished_at=stopped_at, metadata=metadata)
                 # The reason as the lead gave it (empty when none was
                 # given): the reader is told it only when there is one.
                 eventlog.append_event(
@@ -1261,6 +1353,7 @@ def op_abort(root: Path, team: str, lead_token: str, reason: str = "") -> dict:
                 if place:
                     quarantined[task["id"]] = str(place)
             return {"team": team, "status": "aborted", "reason": note,
+                    "stopped_at": metadata.get("stopped_at"),
                     "cancelled": cancelled,
                     "fenced": [t["id"] for t in fenced],
                     "quarantine": quarantined}
@@ -1421,6 +1514,7 @@ def op_recover(root: Path, team: str, lead_token: str,
         with StateLock(d, "recover:lead"):
             _require_lead(team_row, lead_token)
             config = merge_config(team_row["config"])
+            project_root = Path(team_row["project_root"])
             now = datetime.now(timezone.utc)
             recovered: list[dict] = []
             with store.transaction():
@@ -1471,12 +1565,14 @@ def op_recover(root: Path, team: str, lead_token: str,
                     store.update_task(team, task["id"], restarts=restarts)
                     _recorded(store, team, recorded)
                     recovered.append({"task": task["id"], "action": "requeued",
-                                      "reason": reason, "restarts": restarts})
+                                      "reason": reason, "restarts": restarts,
+                                      "quarantined": None})
             # Quarantine outside the transaction: filesystem moves must not
             # sit inside the SQLite critical section.
             for entry in recovered:
                 if entry["action"] != "requeued":
                     continue
+                quarantined = None
                 task = store.get_task(team, entry["task"])
                 if task and task.get("workspace_path"):
                     source = Path(task["workspace_path"])
@@ -1484,6 +1580,7 @@ def op_recover(root: Path, team: str, lead_token: str,
                     quarantined = workspaces.quarantine_attempt(
                         d, entry["task"], attempt_no)
                     if quarantined is not None:
+                        workspaces.forget_moved_worktrees(project_root)
                         with store.transaction():
                             store.update_task(
                                 team, entry["task"], workspace_path=None,
@@ -1498,7 +1595,10 @@ def op_recover(root: Path, team: str, lead_token: str,
                                 task_id=entry["task"], actor_id="recovery",
                                 metadata={"quarantine": str(quarantined),
                                           "attempt": attempt_no})
-                entry["quarantined"] = str(entry.get("quarantine", "") or "")
+                # Where the uncommitted work lies, for salvage. Seen on a
+                # live team: the answer said nothing, the files were found
+                # through the journal.
+                entry["quarantined"] = str(quarantined)
             _refresh_mirrors(store, team)
             return {"recovered": recovered}
     finally:
@@ -1521,18 +1621,42 @@ def _staleness(task: dict, config: dict, now: datetime) -> str | None:
     return None
 
 
+def _refuse_heartbeat(store: Store, team: str, by: str,
+                      agent: dict | None) -> None:
+    """Why a heartbeat reaches no task, in so many words.
+
+    Seen on a live team: an executor stopped by the lead read "invalid or
+    stale execution token", went looking for a better token and lost time.
+    The reason is named: a task in work and a token that fits none of
+    them, a task the lead cancelled, or no task at all.
+    """
+    in_work = [t["id"] for t in store.list_tasks(team, status="in_progress")
+               if t["owner"] == by]
+    cancelled = [t["id"] for t in store.list_tasks(team, status="cancelled")
+                 if t.get("owner") == by]
+    if not in_work and cancelled:
+        raise StateRejected(_cancelled_text(store, team, cancelled),
+                            detail=_cancelled_detail(cancelled))
+    if in_work:
+        raise PermissionDenied(
+            "invalid or stale execution token (it belongs to no task in work "
+            f"of {by}: {', '.join(in_work)})")
+    if agent is None or not agent.get("current_task"):
+        raise NotFoundError(f"agent {by!r} has no task in progress")
+    current = store.get_task(team, agent["current_task"])
+    if current is None or current["owner"] != by:
+        raise StateRejected(f"agent {by!r} does not own a task now")
+    raise PermissionDenied("invalid or stale execution token")
+
+
 def op_heartbeat(root: Path, team: str, by: str, token: str) -> dict:
     store, d, _team = _open_team(root, team)
     try:
         with StateLock(d, f"heartbeat:{by}"), store.transaction():
             agent = store.get_agent(team, by)
-            if agent is None or not agent.get("current_task"):
-                raise NotFoundError(f"agent {by!r} has no task in progress")
-            task = store.get_task(team, agent["current_task"])
-            if task is None or task["owner"] != by:
-                raise StateRejected(f"agent {by!r} does not own a task now")
-            if not token or _sha256(token) != task["execution_token_hash"]:
-                raise PermissionDenied("invalid or stale execution token")
+            task = _task_of_token(store, team, by, token)
+            if task is None:
+                _refuse_heartbeat(store, team, by, agent)
             config = merge_config(_team["config"])
             ts = now_iso()
             lease = (datetime.now(timezone.utc)

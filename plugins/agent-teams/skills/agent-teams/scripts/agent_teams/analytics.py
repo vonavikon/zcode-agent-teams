@@ -29,6 +29,24 @@ _money = i18n.money
 
 # ---------------------------------------------------------------- quality (10)
 
+def machine_results(report: dict) -> list[dict]:
+    """What the engine's own checks found in one verification.
+
+    Since 2.1.0a7 the engine keeps them under ``machine``, whatever else
+    the report holds. Before that they sat under ``criteria`` only when
+    the lead decided without a verifier's report; a verifier's report has
+    a ``criteria`` of its own, with other fields, and is never read here
+    (on a live team its points were counted as failed machine checks).
+    """
+    stored = report.get("machine")
+    if stored is None:
+        legacy = report.get("criteria")
+        stored = [c for c in legacy if isinstance(c, dict)
+                  and "passed" in c and "criterion_id" not in c] \
+            if isinstance(legacy, list) else []
+    return [c for c in stored if isinstance(c, dict)] if isinstance(stored, list) else []
+
+
 def quality_view(tasks: list[dict], attempts: list[dict],
                  accepted_by_lead: set[str], titles: dict | None = None,
                  empty: list[str] | None = None, *,
@@ -99,9 +117,7 @@ def quality_view(tasks: list[dict], attempts: list[dict],
     for t in judged:
         latest = real_checks(t)[-1]
         report = latest.get("report") if isinstance(latest.get("report"), dict) else {}
-        for criterion in report.get("criteria") or []:
-            if not isinstance(criterion, dict):
-                continue
+        for criterion in machine_results(report):
             machine["run"] += 1
             machine["passed" if criterion.get("passed") else "failed"] += 1
         machine["forced"] += len(report.get("forced_failures") or [])
@@ -428,16 +444,23 @@ def recovery_view(tasks: list[dict], events_by_task: dict[str, list[dict]],
 
 # ------------------------------------------------------------ integration (13)
 
-def integration_view(tasks: list[dict], run: dict | None, events: list[dict]) -> dict:
+def integration_view(tasks: list[dict], run: dict | None, events: list[dict], *,
+                     stopped: bool = False, checked: bool = False) -> dict:
     """How the parts become the whole result (v2.1 spec 13).
 
     Three states are kept apart: a result accepted, the results
     integrated, the changes applied to the project. The run's status is
     the engine's own record of the last two.
+
+    ``stopped`` says the lead stopped the team (it outlives the
+    statuses that follow the stop). ``checked`` says a check command
+    ran on the merged result and passed: without it nothing here says
+    the result was checked, because nothing was.
     """
     live = [t for t in tasks if t["status"] != "cancelled"]
     accepted = [t for t in live if t["status"] == "completed"]
     status = (run or {}).get("status", "active")
+    stopped = stopped or status == "aborted"
     # A clash between results, as the view model words it (a write
     # outside the allowed zone has the same event type and other words).
     # A clash between results, as the view model words it. The event of a
@@ -455,15 +478,20 @@ def integration_view(tasks: list[dict], run: dict | None, events: list[dict]) ->
         integrated = applied = False
     else:
         integrated = applied = False
-    if not live and status == "aborted":
+    if not live and stopped:
         # Every stage was cancelled with the stop: the plan was not empty.
         state, story = "empty", i18n.t("analytics.integration.story.stopped_empty")
     elif not live:
         state, story = "empty", i18n.t("analytics.integration.story.empty")
     elif applied:
-        state, story = "applied", i18n.t("analytics.integration.story.applied")
+        state = "applied"
+        story = i18n.t("analytics.integration.story.stopped_applied" if stopped
+                       else "analytics.integration.story.applied")
     elif integrated:
-        state, story = "ready", i18n.t("analytics.integration.story.ready")
+        state = "ready"
+        story = i18n.t("analytics.integration.story.stopped_ready" if stopped
+                       else "analytics.integration.story.ready_checked" if checked
+                       else "analytics.integration.story.ready")
     elif status == "integration_failed":
         state = "conflict"
         story = i18n.t("analytics.integration.story.conflict")
@@ -480,14 +508,18 @@ def integration_view(tasks: list[dict], run: dict | None, events: list[dict]) ->
         state = "collecting"
         story = i18n.t("analytics.integration.story.collecting",
                        accepted=len(accepted), total=len(live))
+    # The stages a stopped team counts are every stage of its plan. A
+    # share over the stages that were left reads as the whole of it
+    # (seen on a live team: "1 of 1" where three of four were cancelled).
+    counted = len(tasks) if stopped else len(live)
     return {
         "state": state, "story": story,
-        "accepted": len(accepted), "total": len(live),
+        "accepted": len(accepted), "total": counted,
         "steps": [
             {"key": "accepted", "title": i18n.t("analytics.integration.step.accepted"),
              "done": len(accepted) == len(live) and bool(live),
              "text": i18n.t("analytics.integration.step.count",
-                            accepted=len(accepted), total=len(live))},
+                            accepted=len(accepted), total=counted)},
             {"key": "integrated", "title": i18n.t("analytics.integration.step.integrated"),
              "done": integrated,
              "text": i18n.t("analytics.integration.step.yes" if integrated

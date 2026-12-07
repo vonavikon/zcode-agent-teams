@@ -396,7 +396,7 @@ def task_view(task: dict, *, level: str = "simple", now: datetime | None = None,
 
 
 def _agent_state(agent: dict, tasks: list[dict], *, stale_s: int | None,
-                 threshold_s: float) -> tuple[str, str]:
+                 threshold_s: float, stopped: bool = False) -> tuple[str, str]:
     """The agent's own state and one line about what it is doing.
 
     The engine keeps three agent statuses (idle, running,
@@ -417,22 +417,29 @@ def _agent_state(agent: dict, tasks: list[dict], *, stale_s: int | None,
                and t["status"] == "blocked"]
     if blocked and not mine:
         return "problem", i18n.t("viewmodel.agent_doing.stopped_stage", title=blocked[0]["title"])
-    done = [t for t in tasks if t.get("assignee") == agent["id"]
-            and t["status"] == "completed"]
-    if done and len(done) == len([t for t in tasks
-                                  if t.get("assignee") == agent["id"]
-                                  and t["status"] != "cancelled"]):
+    mine = [t for t in tasks if t.get("assignee") == agent["id"]]
+    # The stages that count for this specialist: every one of them in a
+    # team the lead stopped, the ones that were left in any other.
+    counted = mine if stopped else [t for t in mine if t["status"] != "cancelled"]
+    done = [t for t in counted if t["status"] == "completed"]
+    if done and len(done) == len(counted):
         return "done", i18n.t("viewmodel.agent_doing.all_done")
+    if stopped:
+        # Seen on a live team: after the stop every specialist read
+        # "ready for the next stage", and there is none.
+        return "free", i18n.t("viewmodel.agent_doing.free_stopped")
     return "free", i18n.t("viewmodel.agent_doing.free")
 
 
 def agent_view(agent: dict, tasks: list[dict], *, level: str = "simple",
                now: datetime | None = None, threshold_s: float = 900.0,
-               name: str | None = None) -> dict:
+               name: str | None = None, stopped: bool = False) -> dict:
     """One specialist as the dashboard shows it.
 
     ``name`` overrides the role name (a numbered one when two
-    specialists share a role)."""
+    specialists share a role). ``stopped`` says the lead stopped the
+    team: its cancelled stages are then part of what the card shows,
+    and nobody in it is "ready for the next stage"."""
     now = now or datetime.now(timezone.utc)
     # Silence is read from the agent's open tasks, the same signal the
     # engine's recovery uses. The agent row keeps its own heartbeat
@@ -441,10 +448,14 @@ def agent_view(agent: dict, tasks: list[dict], *, level: str = "simple",
                   and t["status"] in ("in_progress", "awaiting_verification")]
     silences = [s for s in (_silent_s(t, now) for t in open_tasks) if s is not None]
     silent = min(silences) if silences else None  # a free agent is not silent
-    key, doing = _agent_state(agent, tasks, stale_s=silent, threshold_s=threshold_s)
+    key, doing = _agent_state(agent, tasks, stale_s=silent, threshold_s=threshold_s,
+                              stopped=stopped)
     words = _state_words("agent_state", key)
+    if stopped and key == "free":
+        words["hint"] = i18n.t("viewmodel.agent_state.free.hint_stopped")
     mine = [t for t in tasks if t.get("assignee") == agent["id"]]
     live = [t for t in mine if t["status"] != "cancelled"]
+    counted = mine if stopped else live
     starts = [parse_time(t.get("claimed_at")) for t in open_tasks]
     starts = [start for start in starts if start]
     view = {
@@ -460,12 +471,12 @@ def agent_view(agent: dict, tasks: list[dict], *, level: str = "simple",
         "silent_s": silent,
         "worked_s": max(0, int((now - min(starts)).total_seconds())) if starts else None,
         "completed": len([t for t in mine if t["status"] == "completed"]),
-        "total": len(live),
+        "total": len(counted),
         "checks": None,
         "tasks": [{"id": t["id"], "title": t["title"], "role": role_name(t),
                    "state": _task_state(t, now, threshold_s)["label"],
                    "kind": _task_state(t, now, threshold_s)["kind"]}
-                  for t in live],
+                  for t in counted],
     }
     if level == "advanced":
         view["tech"] = {"agent_id": agent["id"], "role": agent.get("role"),
@@ -477,17 +488,22 @@ def agent_view(agent: dict, tasks: list[dict], *, level: str = "simple",
 
 
 def verifier_view(tasks: list[dict], attempts: list[dict],
-                 manual_tasks: set[str] | None = None) -> dict:
+                 manual_tasks: set[str] | None = None, *,
+                 stopped: bool = False) -> dict:
     """The checker as a specialist of the team (spec 5.1).
 
     The engine keeps no agent row for a checker without tasks of its
     own; what it did is in the verification attempts. A result the lead
     accepted by decision is not the checker's doing: the engine records
     it as a passed attempt, and it is left out of the count here.
+    ``stopped`` says the lead stopped the team: the checker then waits
+    for nothing.
     """
     waiting = [t for t in tasks if t["status"] == "awaiting_verification"]
     key = "verifying" if waiting else "free"
     words = _state_words("agent_state", key)
+    if stopped and key == "free":
+        words["hint"] = i18n.t("viewmodel.agent_state.free.hint_stopped")
     # Only the checks the checker really made: an attempt the engine
     # records behind a decision of the lead is not one, whatever its
     # verdict says.
@@ -499,7 +515,8 @@ def verifier_view(tasks: list[dict], attempts: list[dict],
         "state": words["label"], "state_hint": words["hint"],
         "icon": AGENT_STATE[key]["icon"],
         "doing": (i18n.t("viewmodel.agent_doing.checks", title=waiting[0]["title"])
-                  if waiting else i18n.t("viewmodel.agent_doing.waits_results")),
+                  if waiting else i18n.t("viewmodel.agent_doing.free_stopped" if stopped
+                                         else "viewmodel.agent_doing.waits_results")),
         "silent_s": None, "worked_s": None,
         "completed": len([a for a in real if a.get("verdict") == "pass"]),
         "total": len(real), "checks": len(real), "tasks": [],
@@ -673,13 +690,14 @@ def _blocked_explanation(reason: str, *, failures: int | None = None,
 def attention_items(tasks: list[dict], run: dict | None, *,
                     now: datetime | None = None, threshold_s: float = 900.0,
                     remarks: dict | None = None,
-                    budget: dict | None = None) -> list[dict]:
+                    budget: dict | None = None, stopped: bool = False) -> list[dict]:
     """Everything that genuinely waits for a human decision.
 
     Each item answers the five questions of spec 4.5: what happened, why
     it matters, what the system tried, what the user has to do, and what
     happens if nothing is done. ``remarks`` maps a task id to the last
-    remark of its checker.
+    remark of its checker. ``stopped`` says the lead stopped the team:
+    what waits to be applied is then a part of its plan.
     """
     now = now or datetime.now(timezone.utc)
     items: list[dict] = []
@@ -712,11 +730,27 @@ def attention_items(tasks: list[dict], run: dict | None, *,
             "if_nothing": i18n.t("viewmodel.attention.integration.if_nothing"),
             "since": run.get("finished_at"),
         })
+    if stopped and run and run.get("status") == "aborted" and any(
+            t["status"] == "completed" for t in tasks):
+        # Seen on a live team: the card said nothing waited for the
+        # owner while accepted results waited to be merged.
+        items.append({
+            "kind": "stopped", "task": None, "icon": "check",
+            "title": i18n.t("viewmodel.attention.stopped.title"),
+            "what": i18n.t("viewmodel.attention.stopped.what"),
+            "why": i18n.t("viewmodel.attention.stopped.why"),
+            "tried": i18n.t("viewmodel.attention.stopped.tried"),
+            "action": i18n.t("viewmodel.attention.stopped.action"),
+            "remarks": "",
+            "if_nothing": i18n.t("viewmodel.attention.stopped.if_nothing"),
+            "since": run.get("finished_at"),
+        })
     if run and run.get("status") == "apply_pending":
         items.append({
             "kind": "apply", "task": None, "icon": "check",
             "title": i18n.t("viewmodel.attention.apply.title"),
-            "what": i18n.t("viewmodel.attention.apply.what"),
+            "what": i18n.t("viewmodel.attention.apply.what_stopped" if stopped
+                           else "viewmodel.attention.apply.what"),
             "why": i18n.t("viewmodel.attention.apply.why"),
             "tried": i18n.t("viewmodel.attention.apply.tried"),
             "action": i18n.t("viewmodel.attention.apply.action"),
@@ -755,7 +789,7 @@ def attention_items(tasks: list[dict], run: dict | None, *,
     return items
 
 
-def progress(tasks: list[dict], run_status: str | None = None) -> dict:
+def progress(tasks: list[dict], *, stopped: bool = False) -> dict:
     """Overall progress in whole tasks.
 
     Progress is counted over tasks, not over internal operations, so the
@@ -765,13 +799,15 @@ def progress(tasks: list[dict], run_status: str | None = None) -> dict:
 
     A stage the owner cancelled one by one is not in the way of the
     rest and is left out of the count. A team the lead stopped is
-    another story (``run_status`` "aborted"): every stage is counted,
-    because "all done, the result is ready" would be a lie about the
-    stages that were cancelled with the stop.
+    another story (``stopped``): every stage is counted, because "all
+    done, the result is ready" would be a lie about the stages that
+    were cancelled with the stop. ``stopped`` is a fact of the run, not
+    of its status: it holds after the accepted results are merged and
+    applied too (seen on a live team: the run then said "all done" over
+    the one stage that was left).
     """
     live = [t for t in tasks if t["status"] != "cancelled"]
     cancelled = len(tasks) - len(live)
-    stopped = run_status == "aborted"
     done = len([t for t in live if t["status"] == "completed"])
     active = len([t for t in live if t["status"] in ("in_progress", "awaiting_verification")])
     blocked = len([t for t in live if t["status"] == "blocked"])

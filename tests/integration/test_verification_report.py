@@ -98,6 +98,20 @@ class TestValidReport:
         assert submission["verifier"] == "v-1"
         assert submission["report"]["verdict"] == "pass"
 
+    def test_the_machine_results_stay_beside_the_verifier_s_points(self, project):
+        """Seen on a live team: with a verifier's report the results of the
+        machine checks were dropped, and the points of the verifier were
+        counted on the board as failed machine checks."""
+        from agent_teams import dashboard_data
+        assert verify(project, report_for(project))["status"] == "completed"
+        with open_store(project["root"] / ".agent-teams" / "t") as store:
+            submission = store.get_submission(project["submission"]["id"])
+        report = submission["report"]
+        assert [c["criterion_id"] for c in report["criteria"]] == ["AC-1", "AC-2", "AC-3"]
+        assert [(r["id"], r["passed"]) for r in report["machine"]] == [("AC-1", True)]
+        assert dashboard_data.snapshot(project["root"], "t")["quality"]["machine"] == {
+            "run": 1, "passed": 1, "failed": 0, "forced": 0}
+
 
 class TestBlocking:
     def test_missing_report_blocks_pass(self, project):

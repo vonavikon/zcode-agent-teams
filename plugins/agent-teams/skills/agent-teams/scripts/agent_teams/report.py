@@ -328,7 +328,17 @@ def _sec_result(snap: dict) -> str:
                             + "</li>")
     made = ('<ul class="plain">' + "".join(produced) + "</ul>" if produced
             else f'<p class="muted">{i18n.t("report.result.none_accepted")}</p>')
+    # A team the lead stopped says so here, first: the counts below are
+    # counts of its whole plan, and a reader must know why they are
+    # what they are (seen on a live team: "1 of 1 stages", no word of
+    # the three that were cancelled with the stop).
+    stopped = ("<p>" + _esc(i18n.t(
+        "report.result.stopped", done=_n(progress.get("done", 0)),
+        total=_n(progress.get("total", 0)),
+        cancelled=_n(progress.get("cancelled", 0)))) + "</p>") \
+        if progress.get("stopped") else ""
     return (f'<p class="story">{_esc(integration.get("story"))}</p>'
+            + stopped
             + (f'<ol class="steps">{steps}</ol>' if steps else "")
             + trouble + count
             + f"<h3>{i18n.t('report.result.made_by')}</h3>" + made)

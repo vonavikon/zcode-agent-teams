@@ -720,6 +720,40 @@ class TestComparingTeams:
         assert (row["problems"], row["conflicts"]) == (1, 0)
         assert row["finished"] and row["accepted"] == 2
 
+    def test_a_stopped_team_did_not_finish_the_set(self, tmp_path):
+        """Seen on a live team: the part a stopped team had accepted was
+        applied, the run was "finished", and the comparison took the team
+        for one that ran the whole set."""
+        (tmp_path / "out").mkdir(exist_ok=True)
+        leads = {}
+        for name, stages in (("whole", 2), ("part", 2)):
+            spec = tmp_path / f"{name}.json"
+            spec.write_text(json.dumps({
+                "config": {"benchmark": {"name": "billing", "executors": 1}},
+                "tasks": [{"id": f"s{i}", "title": "Отчёт", "assignee": "w1",
+                           "files_write": [f"out/s{i}.md"], "acceptance": ["готово"], "deps": []}
+                          for i in range(stages)]}), encoding="utf-8")
+            leads[name] = engine.op_init(tmp_path, name, spec)["lead_token"]
+            for i in range(1 if name == "part" else stages):
+                claim = engine.op_claim(tmp_path, name, f"s{i}", "w1")
+                engine.op_submit(tmp_path, name, f"s{i}", "w1", claim["execution_token"])
+                engine.op_verify(tmp_path, name, f"s{i}", "pass", "", leads[name],
+                                 override_reason="read")
+            if name == "part":
+                engine.op_abort(tmp_path, name, leads[name])
+
+        def finished() -> dict:
+            return {r["team"]: r["finished"]
+                    for r in snapshot(tmp_path, "whole")["benchmark"]["rows"]}
+
+        assert finished() == {"part": False, "whole": True}
+        # The same after the accepted part is applied and the run is "finished".
+        engine.op_integrate(tmp_path, "part", leads["part"], apply=True)
+        assert engine.op_status(tmp_path, "part")["run"]["status"] == "finished"
+        assert finished() == {"part": False, "whole": True}
+        view = snapshot(tmp_path, "whole")["benchmark"]
+        assert view["statement"] is None and "не меньше двух команд" in view["note"]
+
     def test_a_team_of_another_set_is_left_out(self, tmp_path):
         solo, trio = self.two_teams(tmp_path)
         spec = tmp_path / "other.json"

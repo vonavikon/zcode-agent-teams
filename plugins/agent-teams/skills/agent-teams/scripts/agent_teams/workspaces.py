@@ -127,6 +127,21 @@ def quarantine_attempt(team_root: Path, task_id: str,
     return target
 
 
+def forget_moved_worktrees(project_root: Path) -> None:
+    """Forget the registrations of worktrees that were moved to quarantine.
+
+    The registration outlives the directory it names (``git worktree
+    list`` shows it as prunable) until somebody prunes. Done right after
+    the move, nothing stale is left for the next command to trip on.
+    A prune that fails is not an error of the cancel, the stop or the
+    recovery that moved the workspace: the next worktree is added only
+    after another prune (``create_workspace``).
+    """
+    if not is_git_project(project_root):
+        return
+    _git(["worktree", "prune"], project_root, check=False)
+
+
 def branch_name(team: str, task_id: str, attempt: int = 1,
                 run_id: str | None = None) -> str:
     """Per-attempt branch: attempts never share mutable refs either.
