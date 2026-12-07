@@ -67,9 +67,15 @@ specification. When a specification exists already, start at step 3.
    the provider refused it): hand the result over yourself, with the
    reason that goes into the journal:
    `team.py submit --team <id> --task <tid> --lead-token <tok> --reason "<why>"`.
+   If it left uncommitted files, the refusal says so: commit them in its
+   workspace yourself if you vouch for the work, or let `recover` redo
+   the stage (the files are kept in quarantine, and the answer of
+   `recover` says where).
 7. **Integrate**: `team.py integrate --team <id> --lead-token <tok> [--check CMD] [--apply]`
-   merges the accepted branches, runs the integration check, refuses to
-   finish the run on conflicts or regressions.
+   merges the accepted branches, runs the integration check when
+   `--check CMD` is given, refuses to finish the run on conflicts or
+   regressions. The board says the results passed a check only when one
+   ran; without `--check` it says they are merged into one.
 8. **Finish**: `team.py status` (all completed), `report --out run.html`,
    `metrics`, optionally `langfuse --name "<run name>"`. Give the owner
    the summary and the report path.
@@ -93,7 +99,8 @@ specification. When a specification exists already, start at step 3.
    accept right now: put the team on pause and take it off, allow one
    more attempt of a blocked stage, cancel a stage, stop the whole team
    (every stage not finished is cancelled; what passed the gate can
-   still be merged; a stopped team is not resumed), ask you to check a
+   still be merged; a stopped team is not resumed, and the board keeps
+   saying the team was stopped after that part is applied), ask you to check a
    result (you will find the request with `team.py read --for lead`),
    integrate, apply, raise the budget. The owner confirms what has
    consequences. Start it this way only at the owner's own machine: the
@@ -201,7 +208,13 @@ board decides them.
   every time a teammate notification arrives or you are about to wait,
   recover first. It requeues tasks of silent executors (heartbeat and
   execution timeouts), fences their tokens and quarantines their
-  workspaces; it is idempotent and a no-op when everyone is alive.
+  workspaces; it is idempotent and a no-op when everyone is alive. Its
+  answer says where the workspace of each lost executor was kept, for
+  salvage.
+- A stopped team is not resumed. `STOPPED` on a claim and `cancelled by
+  the lead` on a submit or a pulse are decisions, not faults: nobody
+  looks for another token. Tell the owner what was accepted, merge it
+  if they want it, and build the team again to go on.
 
 - The lead does not implement: it plans, verifies and integrates.
 - The lead token is printed once; if lost, start a new run. Never paste
@@ -229,6 +242,11 @@ board decides them.
 - `team_v02.py` runs old teams created before v0.3 (no state.db).
 - The round limit blocks on the Nth failed verdict exactly
   (`max_verification_failures`, default 2).
+- An executor that reports `cancelled by the lead`, `STOPPED` or a
+  workspace that is gone was stopped by decision (yours, or the
+  owner's from the board): tell it to stop, not to retry. One name, one
+  process: two executors started under one name share one row, and the
+  board cannot tell them apart.
 - `BUDGET_LIMIT` on a claim is not a failure of the executor: the budget
   or the task's limit is spent. The board names the records without a
   price, which the limit does not count.

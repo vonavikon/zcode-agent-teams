@@ -31,6 +31,15 @@ Layers:
   (`test_submit_for_lead.py`), a check in the environment of the engine
   and an empty result refused by the gate (`test_quality_gate.py`), a
   task branch named after the run (`test_workspaces.py`).
+- A live run with real subagents (2026-12-07, 2.1.0a7). Each finding
+  is held by a test that failed without its fix: a refusal that names
+  its reason and a pulse that reaches the stage of its token
+  (`test_control_actions.py`, `test_engine_flows.py`), where the
+  quarantined work lies (`test_recovery_fencing.py`), the machine
+  results beside the points of a verifier (`test_verification_report.py`,
+  `test_analytics.py`), a stopped team that stays stopped to the end
+  (`test_control_actions.py`, `test_dashboard_data.py`), and the words
+  of the board where no check ran (`test_analytics.py`).
 - The eight scenarios of v2.1 spec 22.4, end to end
   (`test_e2e_v21.py`): normal work with five specialists and ten
   stages, a failed check accepted the second time, a lost specialist
@@ -79,6 +88,12 @@ Layers:
 
 CI (`.github/workflows/ci.yml`): ubuntu, macos and windows times Python
 3.10-3.14, plus a vermin check that the engine stays 3.10-compatible.
+
+The same matrix on one machine: a virtual environment per interpreter
+(3.10 to 3.15), `python -m pytest tests/ -q` in each, and
+`vermin -t=3.10- --no-tips plugins/agent-teams/skills/agent-teams/scripts`
+from one of them. It covers the interpreters and one operating system;
+the other two are seen by CI alone.
 
 What is deliberately absent: no test calls an LLM or the network; the
 Langfuse uploader is exercised only through its idempotency and error

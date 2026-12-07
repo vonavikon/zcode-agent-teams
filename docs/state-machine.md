@@ -31,7 +31,9 @@ integration_failed | ok -> apply_pending) -> finished; apply is a
 separate command and a failed apply never finishes the run. A run the
 lead stopped is `aborted` (since 2.1.0a6): it is closed like a
 finished one, except that the results accepted before can still be
-integrated.
+integrated. The stop stays on the record of the run (`stopped_at`)
+after those results are applied and the status becomes `finished`
+(since 2.1.0a7).
 
 The verification limit counts failed verdicts immediately: with
 `max_verification_failures: 2` (default) the second FAIL blocks the
