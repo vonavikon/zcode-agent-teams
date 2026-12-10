@@ -189,7 +189,12 @@ def test_the_board_is_up_while_the_story_plays(demo, tmp_path):
         # is different from the one before it.
         pictures = []
         while runner.is_alive():
-            progress = read(f"{base}/api/snapshot?team={TEAM}")["progress"]
+            try:
+                progress = read(f"{base}/api/snapshot?team={TEAM}")["progress"]
+            except OSError:
+                # The story ended between the look and the read, and took
+                # the board with it (seen once in the matrix).
+                break
             picture = (progress["done"], progress["active"], progress["cancelled"])
             if not pictures or pictures[-1] != picture:
                 pictures.append(picture)
@@ -198,8 +203,8 @@ def test_the_board_is_up_while_the_story_plays(demo, tmp_path):
     finally:
         sys.stdout = real_stdout
     assert not runner.is_alive()
-    assert pictures[0] == (0, 0, 0) and pictures[-1] == (4, 0, 0)
     assert len(pictures) >= 8, pictures
+    assert pictures[0] == (0, 0, 0) and pictures[-1] == (4, 0, 0)
     # Without a terminal the script leaves when the story is over, and
     # takes the board with it.
     with pytest.raises(OSError):

@@ -6,19 +6,19 @@ The third stage of the owner's list: a board that can be watched
 alive. `examples/playing-demo/play.py` builds a small project and a
 team in a new folder, starts the board with the right to act, and
 plays a story through the engine step by step, with a pause after every
-step. In ``full`` a result is sent back by the check and reworked, a
+step. In `full` a result is sent back by the check and reworked, a
 specialist stops answering and the lead gives the stage to another one,
 the lead cancels a stage, and four results are assembled into the
-project; in ``stop`` the lead stops the team in the middle of the work
+project; in `stop` the lead stops the team in the middle of the work
 and the one result accepted before the stop is assembled all the same.
 There is no model and no network: the specialists are the script
 speaking through the engine, and everything else is the engine's own
 (`examples/playing-demo/README.md` says what is real and what is not).
-Ten tests play it (`tests/integration/test_playing_demo.py`), one of
+Eleven tests play it (`tests/integration/test_playing_demo.py`), one of
 them reading the board over HTTP while the story plays.
 
-Watching the board through the story showed a fault of the board, fixed
-in the same version:
+Watching the board through the story showed two faults of the board,
+fixed in the same version:
 
 - A specialist who is not in the plan had no card. One who took the
   stage of a specialist the lead had to set free worked without a
