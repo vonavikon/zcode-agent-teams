@@ -84,7 +84,11 @@ Layers:
   accepted version and not the folder's current one, only the files of
   the result, text never as a page, size limits), and `team.py ui` as a
   real process that announces its address and stops on Ctrl-C; and the
-  read-only comparison of the teams of one project.
+  read-only comparison of the teams of one project. The playing demo
+  (`examples/playing-demo/play.py`): both stories in both languages
+  through the engine, the journal they leave and the terminal they
+  print, and a reader of the board that reads it over HTTP while the
+  story plays.
 
 CI (`.github/workflows/ci.yml`): ubuntu, macos and windows times Python
 3.10-3.14, plus a vermin check that the engine stays 3.10-compatible.

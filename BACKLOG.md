@@ -1,5 +1,45 @@
 # Backlog
 
+## Done in 2.1.0a8: the playing demo, and what it showed (2026-12-10)
+
+The third stage of the owner's list: a board that can be watched
+alive. `examples/playing-demo/play.py` builds a small project and a
+team in a new folder, starts the board with the right to act, and
+plays a story through the engine step by step, with a pause after every
+step. In `full` a result is sent back by the check and reworked, a
+specialist stops answering and the lead gives the stage to another one,
+the lead cancels a stage, and four results are assembled into the
+project; in `stop` the lead stops the team in the middle of the work
+and the one result accepted before the stop is assembled all the same.
+There is no model and no network: the specialists are the script
+speaking through the engine, and everything else is the engine's own
+(`examples/playing-demo/README.md` says what is real and what is not).
+Eleven tests play it (`tests/integration/test_playing_demo.py`), one of
+them reading the board over HTTP while the story plays.
+
+Watching the board through the story showed two faults of the board,
+fixed in the same version:
+
+- A specialist who is not in the plan had no card. One who took the
+  stage of a specialist the lead had to set free worked without a
+  card, and the stage stayed on the card of the one who was set free,
+  "in work" under "ready for the next stage" (the reader was told that
+  a lost specialist was free and that the stage was being worked on by
+  them). A stage is now on the card of the specialist who holds it;
+  the one who took it has a card numbered with the others of the role;
+  and the one who was set free is read as a loss of the team
+  ("stopped responding; the work goes on without them"), with a hint
+  that says nothing waits for the reader's decision. A specialist who
+  was lost and came back to a stage is read by that stage, as anyone
+  else. The recovery incident names the one who continued by their
+  role and number, where it said the generic specialist before.
+- In a finished team the checker still read "waiting for results to
+  check", and a specialist whose stage the lead had cancelled "ready
+  for the next stage", under "the final version is ready". It is the
+  fault 2.1.0a7 fixed for a stopped team, seen here in a team that came
+  to its end. In a finished team they now say that the team has
+  finished its work.
+
 ## Done after 2.1.0a7: tests that wait for the engine, not for the machine (2026-12-07)
 
 The second stage of the owner's list. No failure was caught by chance:

@@ -395,13 +395,37 @@ def task_view(task: dict, *, level: str = "simple", now: datetime | None = None,
     return view
 
 
+def _stages_of(agent: dict, tasks: list[dict]) -> list[dict]:
+    """The stages of one specialist's card: every stage the specialist
+    holds or held, and those the plan gives them that nobody holds yet.
+
+    A stage belongs to the card of the one who holds it. Seen on the
+    playing demo (2026-12-10): the specialist the lead had to set free
+    kept the stage on their card, read "in work" there under "ready for
+    the next stage", and the one who had taken it had no card at all.
+    """
+    who = agent["id"]
+    return [t for t in tasks if t.get("owner") == who
+            or (t.get("assignee") == who and not t.get("owner"))]
+
+
+def _set_free(agent: dict, tasks: list[dict], lost: bool) -> bool:
+    """True for a specialist who was lost and holds no stage any more:
+    the lead passed their work on, and they are not free for the next
+    stage either."""
+    return lost and not any(t.get("owner") == agent["id"] for t in tasks)
+
+
 def _agent_state(agent: dict, tasks: list[dict], *, stale_s: int | None,
-                 threshold_s: float, stopped: bool = False) -> tuple[str, str]:
+                 threshold_s: float, stopped: bool = False,
+                 lost: bool = False, finished: bool = False) -> tuple[str, str]:
     """The agent's own state and one line about what it is doing.
 
     The engine keeps three agent statuses (idle, running,
     waiting_verification), so what the agent is doing is read from its
     tasks; the heartbeat is the only signal that it stopped responding.
+    ``lost`` says the engine timed this specialist out, and ``finished``
+    that the run came to its end: there is no next stage then either.
     """
     mine = [t for t in tasks if t.get("owner") == agent["id"]
             and t["status"] in ("in_progress", "awaiting_verification")]
@@ -413,14 +437,15 @@ def _agent_state(agent: dict, tasks: list[dict], *, stale_s: int | None,
     if any(t["status"] == "in_progress" for t in mine):
         t = next(t for t in mine if t["status"] == "in_progress")
         return "working", i18n.t("viewmodel.agent_doing.works", title=t["title"])
-    blocked = [t for t in tasks if t.get("assignee") == agent["id"]
-               and t["status"] == "blocked"]
+    stages = _stages_of(agent, tasks)
+    blocked = [t for t in stages if t["status"] == "blocked"]
     if blocked and not mine:
         return "problem", i18n.t("viewmodel.agent_doing.stopped_stage", title=blocked[0]["title"])
-    mine = [t for t in tasks if t.get("assignee") == agent["id"]]
+    if _set_free(agent, tasks, lost):
+        return "problem", i18n.t("viewmodel.agent_doing.set_free")
     # The stages that count for this specialist: every one of them in a
     # team the lead stopped, the ones that were left in any other.
-    counted = mine if stopped else [t for t in mine if t["status"] != "cancelled"]
+    counted = stages if stopped else [t for t in stages if t["status"] != "cancelled"]
     done = [t for t in counted if t["status"] == "completed"]
     if done and len(done) == len(counted):
         return "done", i18n.t("viewmodel.agent_doing.all_done")
@@ -428,18 +453,27 @@ def _agent_state(agent: dict, tasks: list[dict], *, stale_s: int | None,
         # Seen on a live team: after the stop every specialist read
         # "ready for the next stage", and there is none.
         return "free", i18n.t("viewmodel.agent_doing.free_stopped")
+    if finished:
+        # Seen on the playing demo: under "the final version is ready" a
+        # specialist read "ready for the next stage".
+        return "free", i18n.t("viewmodel.agent_doing.free_finished")
     return "free", i18n.t("viewmodel.agent_doing.free")
 
 
 def agent_view(agent: dict, tasks: list[dict], *, level: str = "simple",
                now: datetime | None = None, threshold_s: float = 900.0,
-               name: str | None = None, stopped: bool = False) -> dict:
+               name: str | None = None, stopped: bool = False,
+               lost: bool = False, finished: bool = False) -> dict:
     """One specialist as the dashboard shows it.
 
     ``name`` overrides the role name (a numbered one when two
     specialists share a role). ``stopped`` says the lead stopped the
     team: its cancelled stages are then part of what the card shows,
-    and nobody in it is "ready for the next stage"."""
+    and nobody in it is "ready for the next stage". ``lost`` says the
+    engine timed this specialist out: one who was set free and holds
+    nothing is a loss of the team, not a specialist free for the next
+    stage. ``finished`` says the run came to its end: nobody in it is
+    "ready for the next stage" either."""
     now = now or datetime.now(timezone.utc)
     # Silence is read from the agent's open tasks, the same signal the
     # engine's recovery uses. The agent row keeps its own heartbeat
@@ -449,11 +483,14 @@ def agent_view(agent: dict, tasks: list[dict], *, level: str = "simple",
     silences = [s for s in (_silent_s(t, now) for t in open_tasks) if s is not None]
     silent = min(silences) if silences else None  # a free agent is not silent
     key, doing = _agent_state(agent, tasks, stale_s=silent, threshold_s=threshold_s,
-                              stopped=stopped)
+                              stopped=stopped, lost=lost, finished=finished)
     words = _state_words("agent_state", key)
-    if stopped and key == "free":
-        words["hint"] = i18n.t("viewmodel.agent_state.free.hint_stopped")
-    mine = [t for t in tasks if t.get("assignee") == agent["id"]]
+    if key == "free" and (stopped or finished):
+        words["hint"] = i18n.t("viewmodel.agent_state.free.hint_stopped" if stopped
+                               else "viewmodel.agent_state.free.hint_finished")
+    if _set_free(agent, tasks, lost):
+        words["hint"] = i18n.t("viewmodel.agent_state.problem.hint_set_free")
+    mine = _stages_of(agent, tasks)
     live = [t for t in mine if t["status"] != "cancelled"]
     counted = mine if stopped else live
     starts = [parse_time(t.get("claimed_at")) for t in open_tasks]
@@ -489,21 +526,22 @@ def agent_view(agent: dict, tasks: list[dict], *, level: str = "simple",
 
 def verifier_view(tasks: list[dict], attempts: list[dict],
                  manual_tasks: set[str] | None = None, *,
-                 stopped: bool = False) -> dict:
+                 stopped: bool = False, finished: bool = False) -> dict:
     """The checker as a specialist of the team (spec 5.1).
 
     The engine keeps no agent row for a checker without tasks of its
     own; what it did is in the verification attempts. A result the lead
     accepted by decision is not the checker's doing: the engine records
     it as a passed attempt, and it is left out of the count here.
-    ``stopped`` says the lead stopped the team: the checker then waits
-    for nothing.
+    ``stopped`` says the lead stopped the team and ``finished`` that the
+    run came to its end: the checker then waits for nothing.
     """
     waiting = [t for t in tasks if t["status"] == "awaiting_verification"]
     key = "verifying" if waiting else "free"
     words = _state_words("agent_state", key)
-    if stopped and key == "free":
-        words["hint"] = i18n.t("viewmodel.agent_state.free.hint_stopped")
+    if (stopped or finished) and key == "free":
+        words["hint"] = i18n.t("viewmodel.agent_state.free.hint_stopped" if stopped
+                               else "viewmodel.agent_state.free.hint_finished")
     # Only the checks the checker really made: an attempt the engine
     # records behind a decision of the lead is not one, whatever its
     # verdict says.
@@ -516,6 +554,7 @@ def verifier_view(tasks: list[dict], attempts: list[dict],
         "icon": AGENT_STATE[key]["icon"],
         "doing": (i18n.t("viewmodel.agent_doing.checks", title=waiting[0]["title"])
                   if waiting else i18n.t("viewmodel.agent_doing.free_stopped" if stopped
+                                         else "viewmodel.agent_doing.free_finished" if finished
                                          else "viewmodel.agent_doing.waits_results")),
         "silent_s": None, "worked_s": None,
         "completed": len([a for a in real if a.get("verdict") == "pass"]),
