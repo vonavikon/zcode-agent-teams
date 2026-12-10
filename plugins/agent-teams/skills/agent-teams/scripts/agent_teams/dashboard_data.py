@@ -307,15 +307,39 @@ def snapshot(project_root: Path, team: str, *, level: str = "simple",
         t["metadata"] = {k: meta[k] for k in _META_KEYS
                          if isinstance(meta, dict) and k in meta}
 
+    # A run that came to its end (finished, not stopped) has no next
+    # stage either. Seen on the playing demo (2026-12-10): under "the
+    # final version is ready" a specialist read "ready for the next
+    # stage".
+    finished = bool(run and run["status"] == "finished" and not stopped)
+    # A specialist the plan does not name is on the team all the same:
+    # the one who took the stage of a specialist the lead had to set
+    # free. Before 2.1.0a8 such a one had no card, and the work showed
+    # on the card of the specialist who was set free.
+    roster = {a["id"] for a in agents}
+    for t in tasks:
+        if t.get("owner") and t["owner"] not in roster:
+            roster.add(t["owner"])
+            agents.append({"id": t["owner"], "role": None, "status": None,
+                           "current_task": None, "started_at": None,
+                           "finished_at": None, "heartbeat_at": None,
+                           "restarts": None})
+    # The specialists the engine lost to a timeout. The note it writes
+    # about the archive of the lost attempt is not another loss.
+    lost = {_decode(row).get("actor_id") for row in raw_events
+            if row["event_type"] == "agent_timeout"
+            and not ((_decode(row).get("metadata") or {}).get("quarantine"))}
     threshold = config["heartbeat_timeout_s"]
     titles = {t["id"]: t["title"] for t in tasks}
     by_id = {t["id"]: t for t in tasks}
     first_task: dict[str, dict] = {}
     for t in tasks:
         first_task.setdefault(t.get("assignee"), t)
+        first_task.setdefault(t.get("owner"), t)
     # Two executors can have one role (two "AI-аналитик" in a plan). They
     # are told apart by a number, on their cards and on every line of
-    # the feed, so the reader never takes two people for one.
+    # the feed, so the reader never takes two people for one. A specialist
+    # outside the plan is named by the first stage they took.
     own = {a["id"]: viewmodel.role_name(first_task.get(a["id"])) for a in agents}
     numbered = viewmodel.number_duplicates(own)
     # (agent, task) -> the role that agent wears on that task; (agent,
@@ -345,7 +369,8 @@ def snapshot(project_root: Path, team: str, *, level: str = "simple",
     # agent row for one without tasks of its own.
     cards = [(a["id"], viewmodel.agent_view(a, tasks, level=level, now=now,
                                             threshold_s=threshold, name=numbered[a["id"]],
-                                            stopped=stopped))
+                                            stopped=stopped, lost=a["id"] in lost,
+                                            finished=finished))
              for a in agents]
     verifiers = tuple(sorted({a["verifier"] for a in attempts if a.get("verifier")}))
     # Tasks whose result the lead accepted by decision: an attempt the
@@ -359,7 +384,7 @@ def snapshot(project_root: Path, team: str, *, level: str = "simple",
             accepted_by_lead.add(row["task_id"])
     if attempts or any(t["status"] == "awaiting_verification" for t in tasks):
         checker = viewmodel.verifier_view(tasks, attempts, accepted_by_lead,
-                                          stopped=stopped)
+                                          stopped=stopped, finished=finished)
         if level == "advanced":
             checker["tech"] = {"verifiers": list(verifiers)}
         cards.append((verifiers, checker))

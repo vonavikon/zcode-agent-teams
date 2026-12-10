@@ -483,6 +483,22 @@ class TestSpecialistCards:
         assert (stopped["completed"], stopped["total"]) == (1, 2)
         assert [t["state"] for t in stopped["tasks"]] == ["Принято", "Отменена"]
 
+    def test_in_a_finished_team_nobody_is_ready_for_the_next_stage(self):
+        """Seen on the playing demo (2026-12-10): under "the final version
+        is ready" a specialist read "ready for the next stage"."""
+        over = "команда завершила работу, следующей задачи не будет"
+        idle = {"id": "analyst", "role": "executor", "status": "idle", "restarts": 0}
+        cancelled = [task(assignee="analyst", status="cancelled")]
+        view = agent_view(idle, cancelled, now=NOW, finished=True)
+        assert (view["state"], view["state_hint"], view["doing"]) == ("Свободен", over, over)
+        # A stage in work is read as work, whatever became of the run.
+        working = agent_view(idle, [task(assignee="analyst", owner="analyst", status="in_progress",
+                                         claimed_at=iso(500))], now=NOW, finished=True)
+        assert working["state_key"] == "working"
+        checker = viewmodel.verifier_view([], [], finished=True)
+        assert (checker["state"], checker["state_hint"], checker["doing"]) == ("Свободен", over, over)
+        assert agent_view(idle, cancelled, now=NOW)["doing"] == "готов к следующей задаче"
+
     def test_every_role_has_its_responsibility(self):
         names = set(viewmodel._ROLE_BY_LENS.values()) | {viewmodel.VERIFIER_KEY, "specialist"}
         assert all(viewmodel.role_does(name) for name in names)
@@ -519,6 +535,58 @@ class TestSpecialistCards:
                            "heartbeat_at": None, "restarts": 0},
                           [task(assignee="w3", lens="behavior")], now=NOW, name="AI-аналитик 2")
         assert card["name"] == "AI-аналитик 2" and card["does"] == "Собирает и сравнивает данные, делает выводы."
+
+    def test_a_stage_belongs_to_the_card_of_the_one_who_holds_it(self):
+        """Seen on the playing demo (2026-12-10): the stage a new
+        specialist took was "in work" on the card of the one it was
+        planned for."""
+        tasks = [task(assignee="analyst", owner="analyst", lens="behavior",
+                      status="in_progress", claimed_at=iso(500)),
+                 task(id="t2", assignee="writer", owner="analyst", lens="docs",
+                      status="completed", claimed_at=iso(900), completed_at=iso(100)),
+                 task(id="t3", assignee="writer", lens="docs")]
+        taker = agent_view({"id": "analyst", "role": "executor", "status": "running", "restarts": 0},
+                           tasks, now=NOW, name="AI-аналитик 2")
+        assert [t["id"] for t in taker["tasks"]] == ["t1", "t2"]     # what it holds and what it finished
+        assert (taker["completed"], taker["total"]) == (1, 2)
+        planned = agent_view({"id": "writer", "role": "executor", "status": "idle", "restarts": 0},
+                             tasks, now=NOW, name="AI-редактор документации")
+        assert [t["id"] for t in planned["tasks"]] == ["t3"]         # not the stage another took
+        assert (planned["state_key"], planned["total"]) == ("free", 1)
+
+    def test_a_specialist_who_was_set_free_is_not_free_for_the_next_stage(self):
+        """Seen on the playing demo (2026-12-10): the specialist the lead
+        had to set free read "ready for the next stage"."""
+        lost_one = {"id": "analyst", "role": "executor", "status": "running", "restarts": 1}
+        taken_over = [task(assignee="analyst", owner="worker-1", lens="behavior",
+                           status="in_progress", claimed_at=iso(500))]
+        view = agent_view(lost_one, taken_over, now=NOW, lost=True)
+        assert (view["state_key"], view["state"]) == ("problem", "Проблема")
+        assert view["doing"] == "перестал отвечать; работу ведут дальше без него"
+        assert view["state_hint"] == "потерян для команды; вашего решения ничего не ждёт"
+        assert view["tasks"] == []           # the stage is on the card of the one who holds it
+        # While the stage is back in the queue, it is still shown with the one who lost it.
+        queued = agent_view(lost_one, [task(assignee="analyst", lens="behavior")], now=NOW, lost=True)
+        assert (queued["state_key"], [t["state"] for t in queued["tasks"]]) == ("problem", ["В очереди"])
+        # One who came back and holds a stage is read by that stage, as anyone else.
+        back = agent_view(lost_one, [task(assignee="analyst", owner="analyst", status="in_progress",
+                                          lens="behavior", claimed_at=iso(500))], now=NOW, lost=True)
+        assert (back["state_key"], back["doing"]) == ("working", "работает над: Собрать отчёт")
+        # Without a loss (a stage passed on before it began) there is nothing to tell.
+        passed_on = agent_view(lost_one, taken_over, now=NOW)
+        assert (passed_on["state_key"], passed_on["doing"], passed_on["tasks"]) == (
+            "free", "готов к следующей задаче", [])
+
+    def test_a_stage_that_stopped_is_stopped_on_the_card_of_the_one_who_took_it(self):
+        stopped = [task(assignee="analyst", owner="worker-1", status="blocked",
+                        blocked_reason="two checks failed")]
+        taker = agent_view({"id": "worker-1", "role": None, "status": None}, stopped,
+                           now=NOW, name="AI-аналитик 2")
+        assert (taker["state_key"], taker["doing"]) == ("problem", "задача остановлена: Собрать отчёт")
+        assert [t["state"] for t in taker["tasks"]] == ["Нужно ваше внимание"]
+        lost_one = agent_view({"id": "analyst", "role": "executor", "restarts": 1}, stopped,
+                              now=NOW, lost=True)
+        assert lost_one["doing"] == "перестал отвечать; работу ведут дальше без него"
 
     def test_the_actor_of_a_check_is_the_checker_under_any_id(self):
         passed = event_view(event("verification_passed", actor="v-9"), titles=TITLES, roles=ROLES)

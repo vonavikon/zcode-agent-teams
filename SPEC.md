@@ -8,8 +8,8 @@ the mechanism details; when they disagree with this file, this file wins.
 
 | Artifact | Where | Current |
 |---|---|---|
-| Plugin | plugin.json, marketplace.json | 2.1.0a7 |
-| Engine | agent_teams/version.py ENGINE_VERSION | 2.1.0a7 |
+| Plugin | plugin.json, marketplace.json | 2.1.0a8 |
+| Engine | agent_teams/version.py ENGINE_VERSION | 2.1.0a8 |
 | Task specification format | agent_teams/version.py SPEC_VERSION | 1.1 |
 | SQLite schema | storage.SCHEMA_VERSION (PRAGMA user_version) | 4 |
 | Verification report | verification.REPORT_SCHEMA_VERSION | 1.0 |
@@ -389,6 +389,18 @@ The words are the engine's facts, never a guess:
   lead accepted by decision is not counted as the checker's.
 - An executor with tasks of different lenses is named, on each task,
   by that task's role.
+- A stage is on the card of the specialist who holds it (since
+  2.1.0a8). One who is not in the plan, and took the stage of a
+  specialist the lead had to set free, has a card of their own, numbered
+  with the others of the role. The one who was set free is not "ready
+  for the next stage": they are read as a loss of the team, and nothing
+  on their card waits for the reader's decision (a stage of theirs that
+  is stopped is still told as stopped, on the card of the one who holds
+  it).
+- A run that came to its end has no next stage either (since 2.1.0a8):
+  in a finished team no specialist reads "ready for the next stage",
+  and the checker does not read "waiting for results to check"; they
+  say that the team has finished its work.
 - A manual acceptance is shown as one decision (section 9).
 - The remark of the checker travels with the failed check and with the
   stop it caused, into the feed and into the attention card.

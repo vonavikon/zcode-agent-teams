@@ -508,6 +508,44 @@ class TestSpecialistsOfOneRole:
                         TITLES["b"]: "AI-редактор документации 2"}     # by number on their own tasks
         assert snap["cost"]["by_role"] == {}       # and spend is still counted per role
 
+    def test_the_one_who_took_the_stage_of_a_lost_specialist_has_a_card(self, tmp_path):
+        """Seen on the playing demo (2026-12-10): the lost specialist read
+        "free, ready for the next stage" with the stage "in work" on
+        their card, and the one who had taken it had no card at all."""
+        spec_file(tmp_path)
+        path = tmp_path / "spec.json"
+        spec = json.loads(path.read_text(encoding="utf-8"))
+        spec["tasks"][1]["lens"] = "docs"            # b wears the role of a
+        spec["tasks"][1]["deps"] = []
+        path.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+        lead = engine.op_init(tmp_path, "t", path)["lead_token"]
+        engine.op_claim(tmp_path, "t", "a", "w1")
+        set_heartbeat(team_dir(tmp_path, "t") / "state.db", "a", OLD_HEARTBEAT)
+        engine.op_recover(tmp_path, "t", lead)
+        engine.op_claim(tmp_path, "t", "a", "w9")     # not in the plan
+
+        snap = snapshot(tmp_path, "t")
+        cards = {a["name"]: a for a in snap["agents"]}
+        lost, other, taker = (cards["AI-редактор документации 1"], cards["AI-редактор документации 2"],
+                              cards["AI-редактор документации 3"])
+        assert (lost["state"], lost["doing"]) == (
+            "Проблема", "перестал отвечать; работу ведут дальше без него")
+        assert lost["state_hint"] == "потерян для команды; вашего решения ничего не ждёт"
+        # The stage another took is off their card; the one they never
+        # started, which the plan still gives them, stays.
+        assert [(t["id"], t["state"]) for t in lost["tasks"]] == [("c", "В очереди")]
+        assert (other["state"], [t["id"] for t in other["tasks"]]) == ("Свободен", ["b"])
+        assert (taker["state"], taker["doing"]) == ("Работает", f"работает над: {TITLES['a']}")
+        assert [t["id"] for t in taker["tasks"]] == ["a"]
+        said = {e["task"]: e["specialist"] for e in snap["events"] if e["type"] == "task_claimed"}
+        assert said == {TITLES["a"]: "AI-редактор документации 3"}
+        # The one who took the stage is a specialist like the others: no
+        # identifier in the simple level, one in the technical level.
+        assert "w9" not in [s for s in strings(snap)]
+        advanced = snapshot(tmp_path, "t", level="advanced")
+        [card] = [a for a in advanced["agents"] if a["tech"].get("agent_id") == "w9"]
+        assert (card["name"], card["tech"]["status"]) == ("AI-редактор документации 3", None)
+
 
 class TestWhatAStageSays:
     def view(self, snap, task_id):

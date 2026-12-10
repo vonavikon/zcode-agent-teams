@@ -212,7 +212,7 @@ def test_c_a_specialist_who_stopped_answering_is_replaced(project):
     snap = board(project)
     [incident] = snap["recovery"]["incidents"]
     assert incident["title"] == "Исполнитель перестал отвечать"
-    assert incident["outcome"] == "задачу продолжил AI-специалист"   # a role, never an identifier
+    assert incident["outcome"] == "задачу продолжил AI-аналитик 2"   # a role, never an identifier
     assert incident["human_needed"] is False
     # One loss is one line in the feed too: the archive of the old
     # workspace, which the engine writes as a second timeout, is a note.

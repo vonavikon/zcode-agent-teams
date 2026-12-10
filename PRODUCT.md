@@ -153,7 +153,7 @@ Explicitly undecided or pending (record, do not invent):
   with stages and no subtasks; "approve the final result" as the apply
   step; a line diff only in the command line.
 - **Version 2.1.0** waits for the session with people; the releases so
-  far are 2.1.0a1 to 2.1.0a7.
+  far are 2.1.0a1 to 2.1.0a8.
 
 ## Brand Commitments
 
