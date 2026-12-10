@@ -90,10 +90,62 @@ CI (`.github/workflows/ci.yml`): ubuntu, macos and windows times Python
 3.10-3.14, plus a vermin check that the engine stays 3.10-compatible.
 
 The same matrix on one machine: a virtual environment per interpreter
-(3.10 to 3.15), `python -m pytest tests/ -q` in each, and
+(3.10 to 3.15), `python -m pytest tests` in each (`pytest.ini` already
+asks for the short output; a second `-q` would hide the line with the
+number of tests), and
 `vermin -t=3.10- --no-tips plugins/agent-teams/skills/agent-teams/scripts`
 from one of them. It covers the interpreters and one operating system;
 the other two are seen by CI alone.
+
+The clock of the machine (2026-12-07). A test waits for the engine,
+never for the machine: no test passes or fails by how quick the
+machine is. What was a bound of the machine (a readiness within five or
+ten seconds, an answer of the board within ten) is a wait with a
+ceiling of a minute or more, and a ceiling is there to end a real hang,
+not to measure the machine. The short numbers that remain are not
+waits on the machine: a third of a second and half a second are the
+patience of a process that must be refused a lock another process
+holds, and ten seconds are what a killed child is given to be reaped
+and its lock to be taken back. What a slow or loaded machine
+does was injected on purpose (`tests/slowmachine.py`, loaded with
+`-p tests.slowmachine` and `SLOW=1`): a stall before every lock of the
+state (`SLOW_ENTER`), and a late start of every child process the tests
+start (`SLOW_CHILD`). On the suite as it was, the first failed three
+tests (a second on the clock for a refusal; a holder that let go after
+a fixed span), and the second failed five and kept the whole run from
+ending (a holder nobody killed went on living). With the suite as it
+is, both pass, and a child a test leaves behind is ended by the suite.
+So does the whole suite (2026-12-10, 1490 tests): with every child
+process twelve seconds late, and with the stall of 3.5 seconds (run in
+eight parts at once, since the suite takes 1580 locks in the process of
+the tests, each 3.5 seconds late).
+The rules that came of it:
+
+- "fast" is read from what was raised, not from the clock;
+- a child that holds something holds it until the test says so;
+- the readiness of a child is waited for (`conftest.wait_until`), not
+  guessed in seconds;
+- a guard against a slow walk measures the time the process worked
+  (`time.process_time`), not the time of the clock;
+- a reader a test needs between two writes is waited for, not hoped
+  for.
+
+Two guards still measure the machine, and say so: the snapshot of a
+hundred stages and the light poll (`tests/integration/test_scale.py`)
+must take under three seconds of the time the process worked, for work
+that takes four hundredths of a second on the machine this was written
+on. They are guards against a walk that turns quadratic; a processor
+would have to be some seventy times slower before they stand in the
+way.
+
+What the plugin does not do: it does not slow a process started through
+the command line (the tests wait for those with a ceiling of a minute
+or more, save the stop of the board, twenty seconds), and it does not
+slow a lock taken inside a child. A child it cannot slow (its target
+is a lambda or a function nested in another one, which travels into
+the child as a copy, not as a name) is named at the end of the run,
+and the run ends as failed: a late start that quietly skipped a child
+would let the run say more than it saw.
 
 What is deliberately absent: no test calls an LLM or the network; the
 Langfuse uploader is exercised only through its idempotency and error

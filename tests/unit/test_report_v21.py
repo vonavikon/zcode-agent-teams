@@ -923,7 +923,8 @@ class TestTheReportInEnglish:
     English, and only the owner's own data stays Russian."""
 
     @pytest.fixture(scope="class")
-    def english(self, team):
+    @classmethod
+    def english(cls, team):
         return report.render_from(team["root"], TEAM, lang="en")
 
     def test_the_title_and_the_headings(self, english):

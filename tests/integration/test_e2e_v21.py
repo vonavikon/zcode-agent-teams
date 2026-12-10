@@ -114,7 +114,7 @@ def stages_of(snap: dict) -> dict:
 
 
 def get(port: int, path: str) -> dict:
-    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
     conn.request("GET", path)
     response = conn.getresponse()
     data = response.read()

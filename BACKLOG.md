@@ -1,5 +1,57 @@
 # Backlog
 
+## Done after 2.1.0a7: tests that wait for the engine, not for the machine (2026-12-07)
+
+The second stage of the owner's list. No failure was caught by chance:
+65 runs under a load average of 5 to 33 all passed. The first 45 were
+of the two folders that hold the suspicious tests, the suite as it was
+under Python 3.12 and as it is now under 3.10 and 3.12. The other 20
+were of a wider part of 122 tests (the locks, the hundred stages, the
+board while the engine writes and its server), as it was under 3.12 and
+as it is now under 3.15, the two hunts run at once. The dependencies on
+the clock were found by reading and shown by injection
+(`tests/slowmachine.py`): a stall of 3.5 seconds before every lock of
+the state failed three tests, and a child process starting twelve
+seconds late failed five and kept the whole run from ending. With the
+changes below both runs pass.
+
+- "Fails fast" for a nested lock is read from the exception raised,
+  not from a second on the clock.
+- A child that holds the lock holds it until the test says so; a fixed
+  span could be over before a slow parent got around to waiting.
+- The readiness of a child is waited for (`tests/conftest.py`,
+  `wait_until`); five and ten seconds were bounds of the machine.
+- A process a test leaves behind is ended by the suite: one holder
+  left alive kept the interpreter from exiting.
+- The guard against a walk that turns quadratic measures the time the
+  process worked, not the time of the clock.
+- Eight processes taking one lock 200 times each wait with the patience
+  of the test, not with the engine's default of ten seconds.
+- A reader a test needs between two writes is waited for after each
+  task; a local client of the board waits a minute, not ten seconds.
+- The slow machine slows every child process a test starts, whatever
+  function it was given. Its first version went by a list of three
+  names and missed two of the five (the eight writers of the store and
+  the eight takers of the lock). A child it cannot slow, because its
+  target is a lambda or a function nested in another one, is named at
+  the end of the run, and the run ends as failed.
+- The suite runs without a warning. The English fixture of the report
+  tests is a class method, as pytest asks (an error from pytest 10 on,
+  and CI installs the newest pytest). A dead process in a test of the
+  lock is started as a command and no longer with `os.fork`, which is
+  deprecated in a process where a thread is alive; whether the warning
+  came depended on a thread of an earlier test still finishing.
+
+The whole suite under the slow machine on 2026-12-10, 1490 tests: with
+every child process twelve seconds late, all pass (21 children), and
+with a stall of 3.5 seconds before every lock, all pass too (run in
+eight parts at once; the longest took 25 minutes).
+
+Not verified: Windows and Linux, where the three CI jobs run; a process
+started through the command line is not slowed by the plugin (the tests
+wait for those with a ceiling of a minute or more); the injection shows
+the race windows, not how often a real machine hits them.
+
 ## Done in 2.1.0a7: what a live run showed (2026-12-07)
 
 Found on 2026-12-07 by running a real team on the released 2.1.0a6:

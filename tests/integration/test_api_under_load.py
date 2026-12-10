@@ -19,6 +19,12 @@ import pytest
 from agent_teams import dashboard_data, engine
 from agent_teams.dashboard_server import serve
 
+from conftest import wait_until
+
+# How long a test waits for the answer of a board on this machine. A
+# loaded machine answers slowly, and that is not what these tests are
+# about.
+ANSWER_TIMEOUT_S = 60
 # A state is checked by its key, which never changes with the language.
 STATES = {"pending", "in_progress", "awaiting_verification", "completed",
           "blocked", "cancelled", "silent"}
@@ -104,6 +110,7 @@ class TestTheDataReader:
         reader.start()
         try:
             for task_id in sorted(ids)[:6]:
+                mark = reads[0]
                 claim = engine.op_claim(root, "t", task_id, f"w{int(task_id[1:]) % 4}")
                 engine.op_heartbeat(root, "t", claim["owner"], claim["execution_token"])
                 engine.op_submit(root, "t", task_id, claim["owner"], claim["execution_token"])
@@ -113,6 +120,10 @@ class TestTheDataReader:
                 spend(busy_team, task_id)
                 engine.op_verify(root, "t", task_id, "pass", "", busy_team["lead"],
                                  override_reason="test")
+                # The reader reads between the tasks, not only before
+                # them or after: each task waits for a read, instead of
+                # hoping the reader got a turn of the processor meanwhile.
+                assert wait_until(lambda: reads[0] > mark), "no read between two tasks"
             engine.op_cancel(root, "t", sorted(ids)[6], busy_team["lead"])
             engine.op_pause(root, "t", busy_team["lead"])
             engine.op_resume(root, "t", busy_team["lead"])
@@ -136,7 +147,8 @@ class TestTheServer:
         def poll() -> None:
             while not stop.is_set():
                 try:
-                    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+                    conn = http.client.HTTPConnection("127.0.0.1", port,
+                                                     timeout=ANSWER_TIMEOUT_S)
                     conn.request("GET", "/api/snapshot?team=t")
                     response = conn.getresponse()
                     data = response.read()
@@ -157,7 +169,7 @@ class TestTheServer:
                 claim = engine.op_claim(busy_team["root"], "t", task_id, "w2")
                 engine.op_submit(busy_team["root"], "t", task_id, "w2", claim["execution_token"])
             # The owner acts from the board while other pages read it.
-            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=ANSWER_TIMEOUT_S)
             body = json.dumps({"action": "pause", "confirm": True}).encode("utf-8")
             conn.putrequest("POST", "/api/actions?team=t", skip_host=True, skip_accept_encoding=True)
             conn.putheader("Host", f"127.0.0.1:{port}")

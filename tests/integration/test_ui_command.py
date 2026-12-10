@@ -65,7 +65,7 @@ def origin(url: str) -> str:
 
 
 def get(url: str) -> dict:
-    with urllib.request.urlopen(url, timeout=10) as response:
+    with urllib.request.urlopen(url, timeout=60) as response:
         return json.load(response)
 
 
@@ -87,7 +87,7 @@ def test_announces_the_address_and_serves_the_team(project):
             "ok": True, "service": "agent-teams-ui"}
         snap = get(origin(announced["url"]) + "/api/snapshot?team=t")
         assert [t["title"] for t in snap["tasks"]] == ["Собрать отчёт"]
-        with urllib.request.urlopen(announced["url"], timeout=10) as page:
+        with urllib.request.urlopen(announced["url"], timeout=60) as page:
             assert b"/static/app.js" in page.read()
     finally:
         code = stop(proc)

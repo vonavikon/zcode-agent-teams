@@ -53,7 +53,7 @@ def board(tmp_path):
 def call(port: int, method: str, path: str, *, host: str | None = None,
          body: bytes | None = None) -> tuple[int, dict, bytes]:
     """One raw HTTP request, so the Host header is exactly what we send."""
-    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
     conn.putrequest(method, path, skip_host=True, skip_accept_encoding=True)
     conn.putheader("Host", host if host is not None else f"127.0.0.1:{port}")
     if body is not None:

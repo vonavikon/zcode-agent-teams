@@ -336,9 +336,13 @@ the engine did and by what the owner sees on the board; readers of both
 levels and three pages polling a real server read while the engine
 writes; five, twenty and a hundred stages are built and read (the time
 assertions are guards against a walk that turns quadratic, not
-benchmarks). CI: ubuntu, macos, windows x Python 3.10-3.14 plus
-vermin, schema validation and manifest checks; 1000+ tests, no LLM or
-network in the suite.
+benchmarks). No test passes or fails by how quick the machine is: it
+waits for the engine (a readiness, what was raised, a reader between
+two writes) under a ceiling that ends a real hang, and what a slow
+machine does is injected on purpose (`tests/slowmachine.py`,
+`docs/testing.md`). CI: ubuntu,
+macos, windows x Python 3.10-3.14 plus vermin, schema validation and
+manifest checks; 1000+ tests, no LLM or network in the suite.
 
 ## 16. Dashboard (the board)
 
