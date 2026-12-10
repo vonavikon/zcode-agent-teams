@@ -121,20 +121,20 @@ class TestReadHolder:
             holder = lock.holder()
             assert locking.holder_alive(holder) is True
 
-    def test_holder_alive_dead_pid(self, tmp_path):
-        import os
-        import signal
+    def test_holder_alive_dead_pid(self):
+        import socket
+        import subprocess
         import sys
         if sys.platform == "win32":
             pytest.skip("no reaped-pid semantics check on Windows")
-        r, w = os.pipe()
-        pid = os.fork() if hasattr(os, "fork") else None
-        if pid == 0:  # child exits immediately and is reaped by waitpid
-            os.close(r)
-            os._exit(0)
-        os.close(w)
-        os.waitpid(pid, 0)
-        holder = {"pid": pid, "hostname": __import__("socket").gethostname()}
+        # A process that has ended and has been waited for. It is started
+        # as a command and not with os.fork(): forking a process that has
+        # a thread in it is deprecated, and a thread an earlier test
+        # started can still be finishing when this one runs.
+        with subprocess.Popen([sys.executable, "-c", "pass"]) as ended:
+            pid = ended.pid
+            assert ended.wait(timeout=60) == 0
+        holder = {"pid": pid, "hostname": socket.gethostname()}
         assert locking.holder_alive(holder) is False
 
     def test_holder_alive_foreign_host(self):
