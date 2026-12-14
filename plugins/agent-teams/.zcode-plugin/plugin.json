@@ -1,13 +1,13 @@
 {
   "name": "agent-teams",
-  "version": "2.1.0a8",
-  "description": "Subagent teams for ZCode: isolated git worktrees per task, machine-checked acceptance criteria, an integration gate, run metrics and Langfuse export",
+  "version": "2.1.0a9",
+  "description": "Subagent teams for ZCode: isolated git worktrees per attempt of a task, an acceptance gate before integration, run metrics and Langfuse export",
   "description_i18n": {
-    "en": "Subagent teams for ZCode: isolated git worktrees per task, machine-checked acceptance criteria, an integration gate, run metrics and Langfuse export",
-    "ru": "Команды субагентов в ZCode: изолированные git-worktree на задачу, машинная проверка критериев приёмки, интеграционный гейт, метрики прогона и экспорт в Langfuse",
-    "es": "Equipos de subagentes para ZCode: worktrees de git aislados por tarea, criterios de aceptación verificados por el motor, puerta de integración, métricas de ejecución y exportación a Langfuse",
-    "fr": "Équipes de sous-agents pour ZCode : worktrees git isolés par tâche, critères d'acceptation vérifiés par le moteur, porte d'intégration, métriques de run et export Langfuse",
-    "zh-CN": "ZCode 子智能体团队：每任务独立 git worktree、引擎机器校验的验收标准、集成门禁、运行指标与 Langfuse 导出"
+    "en": "Subagent teams for ZCode: isolated git worktrees per attempt of a task, an acceptance gate before integration, run metrics and Langfuse export",
+    "ru": "Команды субагентов в ZCode: изолированные git-worktree на каждую попытку задачи, приёмка до интеграции, метрики прогона и экспорт в Langfuse",
+    "es": "Equipos de subagentes para ZCode: worktrees de git aislados por intento de tarea, una puerta de aceptación antes de la integración, métricas de ejecución y exportación a Langfuse",
+    "fr": "Équipes de sous-agents pour ZCode : worktrees git isolés par tentative de tâche, une porte d'acceptation avant l'intégration, métriques de run et export Langfuse",
+    "zh-CN": "ZCode 子智能体团队：每次尝试任务各一个独立 git worktree、集成前的验收门禁、运行指标与 Langfuse 导出"
   },
   "author": {
     "name": "vonavikon"
