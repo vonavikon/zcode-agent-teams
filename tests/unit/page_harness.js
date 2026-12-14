@@ -345,6 +345,22 @@ async function main() {
     out.newLineMarked = (feed().match(/is-new/g) || []).length;
     await poll();                       // another one
     out.markedAfterNext = (feed().match(/is-new/g) || []).length;
+  } else if (scenario === "stick") {
+    /* Where the reader of the feed was decides where it stays after a
+       refresh: on its newest line for the one who is there, where it is
+       for the one who went up to read the history. The place of the
+       reader is read before the repaint, so the fake box grows at every
+       repaint of the feed, as a real one does when lines arrive. */
+    const box = elements.feed;
+    const painted = state.writes.feed;                  // the first picture is drawn
+    Object.defineProperty(box, "scrollHeight", { get: () => 1000 + 100 * (state.writes.feed - painted) });
+    box.scrollTop = box.scrollHeight - box.clientHeight; // at the newest line
+    await poll();                                       // a line arrived
+    out.atNewest = { top: box.scrollTop, height: box.scrollHeight,
+                     onNewestLine: box.scrollTop === box.scrollHeight };
+    box.scrollTop = 100;                                // the reader went up
+    await poll();                                       // another line arrived
+    out.wentUp = { top: box.scrollTop, height: box.scrollHeight };
   } else if (scenario === "redraw") {
     /* How many times each block was written (v2.1 spec 21): a refresh
        must rewrite only the blocks whose markup changed. */

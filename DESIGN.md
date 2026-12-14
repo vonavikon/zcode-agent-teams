@@ -165,7 +165,7 @@ components:
     padding: "6px 12px"
   state-pill-busy:
     backgroundColor: "{colors.signal-blue-tint}"
-    textColor: "{colors.signal-blue}"
+    textColor: "{colors.cobalt}"
     rounded: "{rounded.pill}"
     padding: "4px 10px"
   state-pill-attention:

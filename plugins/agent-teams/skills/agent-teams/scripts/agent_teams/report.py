@@ -76,8 +76,9 @@ def _esc(value) -> str:
 
 
 def _n(value) -> str:
-    """A count from the data as text. A value that is not a whole number
-    never reaches the page as markup: it stops the render instead."""
+    """A count from the data as text. A value that cannot be read as a
+    whole number stops the render instead of reaching the page as
+    markup; one with a fraction is cut down to its whole part."""
     return str(int(value))
 
 
@@ -90,19 +91,11 @@ def _grouped(value) -> str:
     return f"{int(value):,}".replace(",", " ")
 
 
-
-
-
 def _local(value, tz=None) -> datetime | None:
     """An ISO timestamp of the engine in the zone of the one who reads
     (the local zone of the machine that writes the report), or None."""
     parsed = parse_time(value)
     return None if parsed is None else parsed.astimezone(tz)
-
-
-def _fmt(value, pattern: str, tz=None) -> str:
-    moment = _local(value, tz)
-    return "" if moment is None else moment.strftime(pattern)
 
 
 def _when(value, tz=None, seconds: bool = False) -> str:
@@ -131,7 +124,6 @@ def _seconds(start, end) -> float | None:
     if began is None or finished is None:
         return None
     return max(0.0, (finished - began).total_seconds())
-
 
 
 def _reliability(unknown: int) -> str:
@@ -334,7 +326,7 @@ def _sec_result(snap: dict) -> str:
     # the three that were cancelled with the stop).
     stopped = ("<p>" + _esc(i18n.t(
         "report.result.stopped", done=_n(progress.get("done", 0)),
-        total=_n(progress.get("total", 0)),
+        total=_n(progress.get("total", 0)), n=int(progress.get("total") or 0),
         cancelled=_n(progress.get("cancelled", 0)))) + "</p>") \
         if progress.get("stopped") else ""
     return (f'<p class="story">{_esc(integration.get("story"))}</p>'
@@ -365,7 +357,7 @@ def _sec_done(snap: dict) -> str:
             rows.append((i18n.t("report.stage.duration"), _esc(_dur(task["worked_s"]))))
         stages.append(f"<li>{_title_line(task)}{_dl(rows)}</li>")
     intro = _esc(i18n.t("report.done.count", done=_n(progress["done"]),
-                        total=_n(progress["total"])))
+                        total=_n(progress["total"]), n=int(progress["total"] or 0)))
     return f"<p>{intro}</p>" + '<ol class="stages">' + "".join(stages) + "</ol>"
 
 
@@ -422,10 +414,10 @@ def _sec_problems(snap: dict) -> str:
                      + (f"<p>{_esc(incident.get('detail'))}</p>"
                         if incident.get("detail") else "") + "</li>")
     return (f'<p class="story">{_esc(recovery.get("story"))}</p>'
-            + (f'<p class="small">{_esc(i18n.t("report.problems.by_kind", kinds=kinds))}.</p>'
+            + (f'<p class="small">{_esc(i18n.t("report.problems.by_kind", kinds=kinds))}</p>'
                if kinds else "")
             + (f'<p class="small muted">'
-               f'{_esc(i18n.t("report.problems.repeated", repeated=repeated))}.</p>'
+               f'{_esc(i18n.t("report.problems.repeated", repeated=repeated))}</p>'
                if repeated else "")
             + '<ol class="incidents">' + "".join(lines) + "</ol>")
 
@@ -442,7 +434,7 @@ def _sec_how_solved(snap: dict) -> str:
             i18n.t("report.how_solved.risk") if incident.get("risk_of_loss") else ".")
         rows = [(i18n.t("report.attention.tried"),
                  i18n.t("report.how_solved.system_did",
-                        did=_esc(", ".join(_list(incident.get("did"))))) + ".")]
+                        did=_esc(", ".join(_list(incident.get("did"))))))]
         if incident.get("saved"):
             rows.append((i18n.t("report.how_solved.saved"), _esc(incident["saved"]) + "."))
         rows.append((i18n.t("report.how_solved.outcome"), outcome))
@@ -526,7 +518,7 @@ def _sec_quality(snap: dict) -> str:
 
 def _sec_cost(snap: dict) -> str:
     budget = snap.get("budget") or {}
-    # The story of the budget is the engine's, with one exception. When no
+    # The story of the budget is the board's, with one exception. When no
     # record has a price, its sentence about the spend names the known part,
     # a zero, while the spend itself is "не определена". A cost that is not
     # known is never a zero on this page: then the section opens with the
@@ -770,7 +762,7 @@ def _sec_tech(snap: dict) -> str:
                  f"{_esc(_money(price['cache_read']))}" if price
                  else i18n.t("report.tech.no_price")),
                 spent,
-                _esc(", ".join(i18n.t(f"report.price.{q}") if q in ("estimated", "stored", "unknown")
+                _esc(", ".join(i18n.t(f"report.price.{q}") if q in ("estimated", "unknown")
                                else q for q in _list(model.get("quality")))) or "-"))
         out.append(f"<h3>{i18n.t('report.tech.models')}</h3>" + _table(
             (i18n.t("report.tech.model"), i18n.t("report.tech.provider"),

@@ -93,3 +93,30 @@ def test_the_record_carries_no_long_dash():
     """The owner does not want them, in any text written for them."""
     text = DOC.read_text(encoding="utf-8")
     assert "\u2014" not in text and "\u2013" not in text
+
+
+def test_the_legend_of_the_results_says_each_share_in_its_own_colour():
+    """A share of the bar and its swatch in the legend are one thing in
+    two places. "Accepted the first time" is green in the bar, and its
+    swatch was grey."""
+    css = CSS.read_text(encoding="utf-8")
+    for kind in ("first", "reworked", "decision", "awaiting"):
+        share = re.search(rf"\.dist i\.{kind} \{{ background: ([^;]+);", css)
+        swatch = re.search(rf"\.legend \.swatch\.{kind} \{{ background: ([^;]+);", css)
+        assert share, kind
+        assert swatch, kind
+        assert swatch.group(1) == share.group(1), kind
+
+
+def test_the_fields_of_the_page_are_of_one_family():
+    """DESIGN.md (Inputs) names four controls as one pill of Mist: the
+    language switch, the search of the graph and of the feed, and the two
+    selects of the feed. In a real browser only the first had the rule;
+    the other three were the plain controls of the browser."""
+    css = CSS.read_text(encoding="utf-8")
+    start = css.index(".topbar select.lang, .graph-tools input, .feed-tools input, "
+                      ".feed-tools select {")
+    rule = css[start:css.index("}", start)]
+    for declaration in ("background: var(--surface-2)", "border-radius: 999px",
+                        "padding: 6px 12px", "font-size: 13px"):
+        assert declaration in rule, declaration

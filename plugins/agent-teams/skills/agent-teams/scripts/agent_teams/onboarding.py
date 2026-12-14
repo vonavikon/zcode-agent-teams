@@ -234,7 +234,8 @@ def _kind(value: object) -> str:
 def _count(n: object, family: str) -> str:
     """A count with the right ending (1 or 5, few and many in Russian).
     ``family`` is the key of the plural message. A fraction keeps the
-    few form (1.5 доллара), as a number between two and four does."""
+    few form, as a number between two and four does (in Russian one
+    writes 1.5 dollars with the form of 2 to 4, not of 1)."""
     if not isinstance(n, bool) and isinstance(n, (int, float)) and n != int(n):
         return i18n.t(f"onboarding.count.{family}", n=n, _form="few")
     return i18n.t(f"onboarding.count.{family}", n=n)

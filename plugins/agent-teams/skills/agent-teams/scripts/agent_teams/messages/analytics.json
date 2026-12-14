@@ -9,7 +9,7 @@
   },
   "analytics.budget.state.warning": {
     "en": "The budget is almost spent: there may not be enough for new stages.",
-    "ru": "Бюджет почти израсходован: новых задач может не хватить."
+    "ru": "Бюджет почти израсходован: на новые задачи его может не хватить."
   },
   "analytics.budget.state.limit": {
     "en": "The budget is spent. New stages do not start until the team lead raises the limit. Specialists already working are not stopped.",
@@ -51,8 +51,15 @@
     }
   },
   "analytics.quality.story.some_first": {
-    "en": "{first} of {total} results passed the check the first time.",
-    "ru": "{first} из {total} результатов прошли проверку с первого раза."
+    "en": {
+      "one": "{first} of {total} results passed the check the first time.",
+      "other": "{first} of {total} results passed the check the first time."
+    },
+    "ru": {
+      "one": "{first} из {total} результатов прошёл проверку с первого раза.",
+      "few": "{first} из {total} результатов прошли проверку с первого раза.",
+      "other": "{first} из {total} результатов прошли проверку с первого раза."
+    }
   },
   "analytics.quality.story.reworked": {
     "en": {
@@ -104,8 +111,15 @@
     "ru": "Расходов пока нет."
   },
   "analytics.budget.story.unknown_price": {
-    "en": " The price of {n} usage records is unknown and is not in the sum.",
-    "ru": " Цена {n} записей об использовании неизвестна и в сумму не входит."
+    "en": {
+      "one": " The price of {n} usage record is unknown and is not in the sum.",
+      "other": " The price of {n} usage records is unknown and is not in the sum."
+    },
+    "ru": {
+      "one": " Цена {n} записи об использовании неизвестна и в сумму не входит.",
+      "few": " Цена {n} записей об использовании неизвестна и в сумму не входит.",
+      "other": " Цена {n} записей об использовании неизвестна и в сумму не входит."
+    }
   },
   "analytics.budget.story.head": {
     "en": "The project was given {budget}. Spent {spent}. {left} left.",
@@ -259,10 +273,6 @@
     "en": "Problems so far: {total}. None of them waits for your decision.",
     "ru": "Было проблем: {total}. Ни одна не ждёт вашего решения."
   },
-  "analytics.recovery.story.count": {
-    "en": "Problems so far: {total}.",
-    "ru": "Было проблем: {total}."
-  },
   "analytics.recovery.story.waiting": {
     "en": {
       "one": "{n} stage",
@@ -319,8 +329,15 @@
     "ru": "Команда остановлена, ни один результат не был принят. Собирать нечего."
   },
   "analytics.integration.story.stopped": {
-    "en": "The team is stopped. The results that were accepted ({accepted} of {total} stages) can be assembled into one; the cancelled stages are not in it.",
-    "ru": "Команда остановлена. Принятые результаты ({accepted} из {total} этапов) можно собрать в один; отменённые этапы в него не войдут."
+    "en": {
+      "one": "The team is stopped. The results that were accepted ({accepted} of {total} stage) can be assembled into one; the cancelled stages are not in it.",
+      "other": "The team is stopped. The results that were accepted ({accepted} of {total} stages) can be assembled into one; the cancelled stages are not in it."
+    },
+    "ru": {
+      "one": "Команда остановлена. Принятые результаты ({accepted} из {total} этапа) можно собрать в один; отменённые этапы в него не войдут.",
+      "few": "Команда остановлена. Принятые результаты ({accepted} из {total} этапов) можно собрать в один; отменённые этапы в него не войдут.",
+      "other": "Команда остановлена. Принятые результаты ({accepted} из {total} этапов) можно собрать в один; отменённые этапы в него не войдут."
+    }
   },
   "analytics.integration.story.collecting": {
     "en": "Accepted {accepted} of {total} results. The merge starts when all of them are accepted.",
@@ -359,8 +376,8 @@
     "ru": "Это самая маленькая завершённая команда набора: с ней сравнивают остальные."
   },
   "analytics.benchmark.speed.same": {
-    "en": "in the same time",
-    "ru": "за то же время"
+    "en": "no faster",
+    "ru": "не быстрее"
   },
   "analytics.benchmark.speed.faster": {
     "en": "{share}% faster",
@@ -387,8 +404,8 @@
     "ru": "затраты не сравнить: цена части записей неизвестна"
   },
   "analytics.benchmark.statement": {
-    "en": "A team of {mine} specialists did the set of stages {speed} than a team of {executors}",
-    "ru": "Команда из {mine} специалистов выполнила набор задач {speed}, чем команда из {executors}"
+    "en": "A team of {mine} did the set of stages {speed} than a team of {executors}",
+    "ru": "Команда из {mine} выполнила набор задач {speed}, чем команда из {executors}"
   },
   "analytics.benchmark.quality": {
     "en": ". Passed the first time: {mine_first} of {mine_judged} results against {one_first} of {one_judged}",

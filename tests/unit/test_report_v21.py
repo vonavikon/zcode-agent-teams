@@ -485,11 +485,11 @@ class TestWhatTheSectionsSay:
         assert "В работе" in checking
         assert "Дальше Специалист работает" in checking
         assert "Ожидаемый результат out/check.md" in checking
-        assert "Что уже сделано Начата" in checking
+        assert "Что уже сделано начата" in checking
         risks = _block(words, TITLES["stage-risks"])
         assert "Нужно ваше внимание" in risks
         assert "Дальше Ждёт вашего решения" in risks
-        assert "Что уже сделано Начата, Передана на проверку" in risks
+        assert "Что уже сделано начата, передана на проверку" in risks
         assert ("Результат Промежуточный результат, ещё не принят. Результат передавался "
                 "2 раза, показана последняя версия. Файлы: out/risks.md.") in risks
         # A stage that waits for the owner says what happened and what is needed.
@@ -533,6 +533,35 @@ class TestWhatTheSectionsSay:
         assert "Итог нужна помощь: задача остановлена. Есть риск потери результата." in solved
         assert "Что нужно от вас Разрешите ещё одну попытку либо снимите задачу." in solved
         assert "Итог исполнитель доработал результат и передал его снова." in solved
+
+    def test_no_sentence_ends_with_two_full_stops(self, page):
+        """The messages "by kind", "came back more than once" and "the
+        system did ..." end with a full stop of their own, and the report
+        added one more. The whole page is read: the first version of
+        this test looked at one section and let the third one through."""
+        assert "По типам:" in _text(_section(page, "sec-problems"))
+        assert "Система " in _text(_section(page, "sec-how-solved"))
+        assert ".." not in _text(page)
+
+    def test_one_stage_reads_as_one_in_both_languages(self):
+        """A plan of one stage was counted as "1 of 1 stages" and "1 из 1
+        этапов", on the report and on the board; one new line of a paused
+        feed was "1 новых"."""
+        from agent_teams import i18n
+        with i18n.use("en"):
+            assert i18n.t("report.done.count", done="1", total="1", n=1) == "Done 1 of 1 stage."
+            assert i18n.t("report.result.stopped", done="1", total="1", cancelled="0",
+                          n=1).startswith("The lead stopped the team: of 1 stage 1 accepted and 0 cancelled.")
+            assert "(1 of 1 stage)" in i18n.t("analytics.integration.story.stopped",
+                                              accepted=1, total=1, n=1)
+        with i18n.use("ru"):
+            assert i18n.t("report.done.count", done="1", total="1", n=1) == "Завершено 1 из 1 этапа."
+            assert i18n.t("report.result.stopped", done="0", total="1", cancelled="1",
+                          n=1).startswith("Руководитель команды остановил её: из 1 этапа принято 0, снято 1.")
+            assert "(1 из 1 этапа)" in i18n.t("analytics.integration.story.stopped",
+                                              accepted=1, total=1, n=1)
+            assert i18n.t("page.feed.resume_new", n=1) == " (1 новая)"
+            assert i18n.t("report.done.count", done="2", total="5", n=5) == "Завершено 2 из 5 этапов."
 
     def test_a_team_without_problems_says_so(self, tmp_path):
         init_git(tmp_path)
@@ -624,7 +653,7 @@ class TestWhatTheSectionsSay:
         events = sorted(snap["events"], key=lambda e: e["seq"])
         assert [row[0] for row in journal[1:]] == [str(e["seq"]) for e in events]
         for row, event in zip(journal[1:], events):
-            assert row[1] == report._fmt(event["ts"], "%d.%m.%Y %H:%M:%S")
+            assert row[1] == report._local(event["ts"]).strftime("%d.%m.%Y %H:%M:%S")
             assert row[2] == event["type"]
             assert row[4] == (event["tech"]["actor_id"] or "-")
             assert row[5] == event["title"]
