@@ -100,10 +100,6 @@
       "other": "{n} этапов"
     }
   },
-  "onboarding.count.fraction": {
-    "en": "{n}",
-    "ru": "{n}"
-  },
   "onboarding.read.text": {
     "en": "{subject} {verb} one text, not {kind}.",
     "ru": "{subject} {verb} одним текстом, а не {kind}."
@@ -123,10 +119,6 @@
   "onboarding.names.stage": {
     "en": "the stage {stem}",
     "ru": "этап {stem}"
-  },
-  "onboarding.names.stages": {
-    "en": "{names}",
-    "ru": "{names}"
   },
   "onboarding.and": {
     "en": " and ",

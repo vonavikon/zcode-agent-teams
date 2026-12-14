@@ -193,3 +193,51 @@ class TestBackup:
             shutil.copy2(kept[-1], restore_dir / storage.DB_FILENAME)
             with Store(restore_dir).open() as check:
                 assert check.get_task("t1", "a") is not None
+
+    def test_two_backups_inside_one_millisecond_keep_two_files(self, tmp_path,
+                                                               monkeypatch):
+        """The name of a backup carries the time in milliseconds. Two
+        backups inside one millisecond used to share a file, and the
+        earlier state was overwritten by the later one."""
+        import shutil
+
+        monkeypatch.setattr(storage, "now_iso", lambda: "2026-12-14T09:10:00.000Z")
+        with open_store(tmp_path) as s:
+            with s.transaction():
+                s.create_team({"id": "t1", "project_root": "."})
+            first = s.backup()
+            with s.transaction():
+                s.upsert_task({"team_id": "t1", "id": "a", "title": "d",
+                               "assignee": "w1"})
+            second = s.backup()
+        assert first != second
+        for number, path in enumerate((first, second)):
+            restore_dir = tmp_path / f"restore{number}"
+            restore_dir.mkdir()
+            shutil.copy2(path, restore_dir / storage.DB_FILENAME)
+            with Store(restore_dir).open() as check:
+                has_task = check.get_task("t1", "a") is not None
+            assert has_task is (number == 1)
+
+    def test_the_ten_backups_kept_are_the_newest_ten(self, tmp_path, monkeypatch):
+        """The number that tells two backups of one millisecond apart is
+        read as text by a plain sort: the tenth sorts before the second.
+        From the eleventh backup on, every new one was deleted as soon
+        as it was written."""
+        monkeypatch.setattr(storage, "now_iso", lambda: "2026-12-14T09:10:00.000Z")
+        with open_store(tmp_path) as s:
+            with s.transaction():
+                s.create_team({"id": "t1", "project_root": "."})
+            made = [s.backup() for _ in range(12)]
+        assert len(set(made)) == 12                        # no number taken twice
+        assert not made[0].exists() and not made[1].exists()
+        assert all(path.exists() for path in made[2:])
+
+        def number(path):
+            tail = path.stem.rpartition("-")[2]
+            return int(tail) if tail.isdigit() else 0
+        kept = sorted(made[0].parent.glob("state-*.db"), key=number)
+        assert len(kept) == 10
+        assert kept[-1] == made[-1]                        # the newest is kept
+        assert [number(path) for path in kept] == list(
+            range(number(kept[0]), number(kept[0]) + 10))  # a run, no gap reused

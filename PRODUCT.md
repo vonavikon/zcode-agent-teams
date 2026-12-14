@@ -74,8 +74,9 @@ neighbouring product cannot copy truthfully:
   engine asks one question at a time, shows the plan, and creates the
   team only after the owner's confirmation (`team.py plan --brief`,
   `team.py init --brief`).
-- The board: `team.py ui --team <id>` opens a local page at
-  127.0.0.1 while the team works. Started with the lead's authority, the
+- The board: `team.py ui --team <id>` serves a local page at
+  127.0.0.1 while the team works and prints its address (`--open`
+  also opens the browser). Started with the lead's authority, the
   owner can act from it: pause and resume, allow one more attempt of a
   stage, cancel a stage, stop the whole team (what was accepted can
   still be merged), ask the lead for a check, integrate, apply, raise
@@ -100,7 +101,7 @@ a manager; the budget enforced by the engine.
 Technical constraints future work must keep:
 
 - Python 3.10 and newer, standard library only; no framework, no build
-  step; the page is one HTML file, one stylesheet and one script.
+  step; the page is one HTML file, one stylesheet and two scripts.
 - Works offline: the page loads nothing from the network, no web font,
   no icon font, no CDN, no analytics.
 - The page's Content Security Policy allows no inline script and no
@@ -153,7 +154,7 @@ Explicitly undecided or pending (record, do not invent):
   with stages and no subtasks; "approve the final result" as the apply
   step; a line diff only in the command line.
 - **Version 2.1.0** waits for the session with people; the releases so
-  far are 2.1.0a1 to 2.1.0a8.
+  far are 2.1.0a1 to 2.1.0a9.
 
 ## Brand Commitments
 
@@ -172,9 +173,9 @@ Explicitly undecided or pending (record, do not invent):
 
 ## Evidence on Hand
 
-- The owner's specification of v2.1 (25 sections) in the owner's
-  private notes; `SPEC.md` in the repository is the contract of the
-  engine; `DESIGN.md` is its visual system.
+- `SPEC.md` in the repository is the contract of the engine,
+  `DESIGN.md` is its visual system; the v2.1 specification this
+  implementation follows is private.
 - A demo team in every state a reader can meet, built by
   `examples/usability-demo/prepare.py` without a model or a network;
   the protocol of a session in `docs/usability-protocol.md`.
@@ -183,8 +184,7 @@ Explicitly undecided or pending (record, do not invent):
   and integrated.
 - Measured on a hundred stages and twenty specialists (2026-11-26): the
   first picture of the board in 394 to 515 ms in a real browser, a
-  change on screen about 250 ms after the poll that saw it; 1321
-  automated tests.
+  change on screen about 250 ms after the poll that saw it.
 - Measured contrast of the palette (recorded in `DESIGN.md`): since
   the polish pass of 2026-11-27 every text keeps 4.5:1 or more in both
   themes, counted with the WCAG formula and counted again on the built

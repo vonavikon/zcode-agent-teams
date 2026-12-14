@@ -13,8 +13,8 @@
   sha256 hash; the execution token is printed once by `claim` and checked
   on `submit`/`heartbeat`. A `--by verifier` CLI value is an actor record
   and never grants anything.
-- Machine gate: required command-backed criteria run in the task
-  workspace; a failure overrides a PASS verdict.
+- Machine gate: required command-backed criteria run in the snapshot
+  of the submission; a failure overrides a PASS verdict.
 - Audit: hash-chained event log, `verify_chain` detects any later row
   edit; verification attempts store the full criterion report.
 - Budget: only the lead token moves a limit (`team.py budget`), and the
@@ -65,7 +65,7 @@
   as that hand-over pinned it (`git show <sha>:<path>`, a read-only
   command) or, in shared mode, from the project folder; the name is
   checked against path traversal. Text is served as `text/plain` under
-  `default-src 'none'; sandbox`, never as HTML: a result is the team's
+  `default-src 'none'; style-src 'unsafe-inline'; sandbox`, never as HTML: a result is the team's
   own content and cannot act as a page of the board. Pictures are
   served as pictures, everything else as an attachment; each kind has a
   size limit.

@@ -1,14 +1,14 @@
 # Architecture
 
-Seven logical components (spec section 2), one package
+Eight logical components (spec section 2), one package
 `plugins/agent-teams/skills/agent-teams/scripts/agent_teams/`:
 
 | Component | Module | Responsibility |
 |---|---|---|
 | Team orchestrator | `engine.py` (lead side), `cli.py` | commands, run lifecycle, the lead is the single integration point |
 | Task engine | `statemachine.py`, `storage.py` | statuses, guarded transitions, SQLite state, no lost updates |
-| Workspace isolation | `workspaces.py` | per-task git worktrees, diff capture, cleanup |
-| Quality gate | `quality.py` | machine-checked criteria, forced FAIL, integration gate |
+| Workspace isolation | `workspaces.py` | per-attempt git worktrees, diff capture, cleanup |
+| Quality gate | `quality.py`, `verification.py` | machine-checked criteria, forced FAIL, integration gate, validation of the verifier's report |
 | Observability | `observability.py`, `langfuse.py`, `report.py` | usage, cost, metrics, export; the report for a manager, built from the board's own snapshot |
 | Onboarding | `onboarding.py` | a brief in plain words becomes questions (one at a time), a plan to confirm and a specification the engine validates |
 | Recovery | `engine.py` (recover/heartbeat) | expired leases, restart limits, worktree reuse |
@@ -17,10 +17,13 @@ Seven logical components (spec section 2), one package
 Team directory: `<project_root>/.agent-teams/<team>/`
 
     state.db      SQLite (WAL): teams, runs, tasks, agents, messages,
-                  verification_attempts, events (hash chain), token_usage, exports
+                  submissions, verification_attempts, events (hash chain),
+                  token_usage, exports
     locks/        OS file lock (.state.lock) serializing all mutations
     backups/      pre-migration backups (newest 10 kept)
-    tasks/<id>/workspace/   the task's git worktree
+    tasks/<id>/attempts/<n>/workspace/   the git worktree of an attempt
+    tasks/<id>/quarantine/  a fenced attempt, kept for salvage
+    tasks/<id>/verify-ws/   the ephemeral snapshot a verification runs in
     integration/workspace/  the integration gate's worktree
     tasks.json, inbox/<agent>.json, events.jsonl   v0.2-compatible mirrors
 
@@ -28,7 +31,7 @@ Hardening (v2.0): immutable submissions (pinned git refs + the
 submissions table), per-attempt workspaces with quarantine, an
 ephemeral verification snapshot, SHA-bound integration with separate
 apply, and a run state machine (active, integration_running,
-integration_failed, apply_pending, finished). Entry points:
+integration_failed, apply_pending, finished, aborted). Entry points:
 `team.py` (the engine CLI), `team_v02.py` (the legacy
 single-file engine for teams created before v0.3).
 

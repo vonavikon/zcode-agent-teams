@@ -182,6 +182,78 @@ class TestBlocking:
             verify(project, report_for(project, team_id="other"))
 
 
+REPO = Path(__file__).resolve().parents[2]
+
+
+def published_schema():
+    """The schema file, as the tool of a verifier reads it."""
+    jsonschema = pytest.importorskip("jsonschema")
+    raw = json.loads((REPO / "schemas" / "verification-report.schema.json")
+                     .read_text(encoding="utf-8"))
+    return jsonschema.Draft202012Validator(raw)
+
+
+def schema_errors(report) -> list:
+    return [error.message for error in published_schema().iter_errors(report)]
+
+
+class TestThePublishedSchema:
+    """The schema file is what a verifier checks a report against. The
+    engine checks a report with its own code and never opens the file,
+    so nothing but this class keeps the two from drifting apart."""
+
+    def test_a_passing_report_satisfies_the_schema(self, project):
+        report = report_for(project)
+        assert verify(project, report)["status"] == "completed"
+        assert schema_errors(report) == []
+
+    def test_a_failing_report_satisfies_the_schema(self, project):
+        report = report_for(project)
+        report["criteria"][1].update(status="fail", reason="not sound",
+                                     evidence=[])
+        report["verdict"] = "fail"
+        outcome = engine.op_verify(project["root"], "t", "a", "fail",
+                                   "not sound", project["lead"],
+                                   by="v-1", report=report)
+        assert outcome["failed_rounds"] == 1
+        assert schema_errors(report) == []
+
+    def test_a_field_the_schema_does_not_name_is_ignored(self, project):
+        report = report_for(project)
+        report["summary"] = "all good"
+        report["verifier"]["role"] = "reviewer"
+        report["criteria"][2]["note"] = "by hand"
+        assert schema_errors(report)
+        assert verify(project, report)["status"] == "completed"
+
+    @pytest.mark.parametrize("breaks", [
+        pytest.param(lambda r: r.pop("verdict"), id="verdict-missing"),
+        pytest.param(lambda r: r.update(verdict="maybe"), id="verdict-outside"),
+        pytest.param(lambda r: r.update(schema_version="1"), id="schema-version"),
+        pytest.param(lambda r: r.update(commit_sha="abc"), id="commit-sha"),
+        pytest.param(lambda r: r.update(team_id=""), id="team-empty"),
+        pytest.param(lambda r: r.update(verifier={}), id="verifier-without-id"),
+        pytest.param(lambda r: r.update(criteria=[]), id="no-criteria"),
+        pytest.param(lambda r: r["criteria"][0].pop("criterion_id"),
+                     id="criterion-without-id"),
+        pytest.param(lambda r: r["criteria"][0].update(status="ok"),
+                     id="status-outside"),
+        pytest.param(lambda r: r["criteria"][1].update(evidence=[{"claim": "x"}]),
+                     id="evidence-without-path"),
+        pytest.param(lambda r: r["criteria"][1]["evidence"][0].update(path=""),
+                     id="evidence-without-a-path"),
+        pytest.param(lambda r: r["criteria"][1]["evidence"][0].update(line_start=0),
+                     id="line-zero"),
+    ])
+    def test_a_rule_of_the_schema_on_its_own_fields_is_a_rule_of_the_engine(
+            self, project, breaks):
+        report = report_for(project)
+        breaks(report)
+        assert schema_errors(report)
+        with pytest.raises(UsageError):
+            verify(project, report)
+
+
 class TestOverride:
     def test_override_with_reason_audited(self, project):
         outcome = verify(project, override_reason="human checked it by hand")
@@ -193,6 +265,20 @@ class TestOverride:
                   "events.jsonl").read_text(encoding="utf-8")
         assert "override" in events
         assert "human checked it by hand" in events
+
+    def test_the_reason_travels_with_the_stored_report(self, project):
+        """Since 2.1.0a7 the report is never empty (it carries what the
+        machine checked), and the line that put the reason of the lead
+        into an empty report stopped firing: the journal had the reason,
+        the report stored with the submission and with the check did
+        not."""
+        assert verify(project, override_reason="human checked it by hand")["status"] == "completed"
+        with open_store(project["root"] / ".agent-teams" / "t") as store:
+            submission = store.get_submission(project["submission"]["id"])
+            attempts = store.list_attempts("t", "a")
+        assert submission["report"]["override_reason"] == "human checked it by hand"
+        assert [a["report"].get("override_reason") for a in attempts] == [
+            "human checked it by hand"]
 
     def test_empty_override_reason_rejected(self, project):
         with pytest.raises(UsageError, match="VERIFICATION_REPORT_MISSING"):

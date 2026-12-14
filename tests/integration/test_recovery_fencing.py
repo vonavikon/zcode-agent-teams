@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -197,3 +198,45 @@ class TestRecoveryReliability:
         assert result["recovered"][0]["action"] == "blocked"
         status = engine.op_status(git_project, "t")["tasks"][0]
         assert status["status"] == "blocked"
+
+
+class TestOneLossInTheNumbers:
+    def test_one_lost_executor_is_one_timeout_for_the_metrics(self, git_project):
+        """The journal has two timeout events for a loss with a workspace:
+        the loss, and the note that says where the files were kept. The
+        metrics used to count both, and said two where the board says one."""
+        created = init_team(git_project)
+        engine.op_claim(git_project, "t", "a", "w1")
+        set_task(git_project, "a", lease_expires_at=ago(minutes=5))
+        engine.op_recover(git_project, "t", created["lead_token"])
+        assert engine.op_metrics(git_project, "t")["recovery_heartbeat_timeouts"] == 1
+
+    def test_the_answer_of_a_stage_without_a_workspace_says_so(self, git_project):
+        """A requeued stage of a team without worktrees has no kept folder.
+        The answer used to say "None" in letters, as if it were a path."""
+        created = init_team(git_project, {"workspace": "shared"})
+        engine.op_claim(git_project, "t", "a", "w1")
+        set_task(git_project, "a", lease_expires_at=ago(minutes=5))
+        answer = engine.op_recover(git_project, "t", created["lead_token"])
+        assert answer["recovered"][0]["quarantined"] is None
+
+    def test_the_answer_of_a_stage_whose_folder_is_gone_says_so_too(self, git_project):
+        """The row of the stage still names a workspace, but its folder is
+        gone. Nothing can be kept, and here too the answer said "None" in
+        letters, as if it were a path."""
+        created = init_team(git_project)
+        engine.op_claim(git_project, "t", "a", "w1")
+        shutil.rmtree(git_project / ".agent-teams" / "t" / "tasks" / "a" / "attempts")
+        set_task(git_project, "a", lease_expires_at=ago(minutes=5))
+        answer = engine.op_recover(git_project, "t", created["lead_token"])
+        assert answer["recovered"][0]["quarantined"] is None
+
+    def test_one_lost_executor_without_worktrees_is_one_timeout_too(self, git_project):
+        """A loss without a workspace writes no note to the journal. A
+        reader that counted the notes instead of the losses said zero
+        here and one where the note exists."""
+        created = init_team(git_project, {"workspace": "shared"})
+        engine.op_claim(git_project, "t", "a", "w1")
+        set_task(git_project, "a", lease_expires_at=ago(minutes=5))
+        engine.op_recover(git_project, "t", created["lead_token"])
+        assert engine.op_metrics(git_project, "t")["recovery_heartbeat_timeouts"] == 1

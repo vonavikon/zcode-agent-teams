@@ -17,9 +17,19 @@ class TestBenchmark:
     def test_the_example_of_the_spec(self):
         teams = [row("one", 1, duration=4000, spent=10.0), row("three", 3, duration=3000, spent=11.2)]
         view = benchmark_compare("billing", teams, "three")
-        assert view["statement"] == ("Команда из 3 специалистов выполнила набор задач на 25% быстрее, "
+        assert view["statement"] == ("Команда из 3 исполнителей выполнила набор задач на 25% быстрее, "
                                      "чем команда из 1 исполнителя, при этом затраты увеличились на 12%. "
                                      "С первого раза прошло 3 из 4 результатов против 3 из 4.")
+
+    def test_one_executor_is_said_as_one_in_english_too(self):
+        """The count of the team spoken about was a bare number: "A team
+        of 1 specialists". Both counts take the form of their number."""
+        from agent_teams import i18n
+        with i18n.use("en"):
+            statement = benchmark_compare(
+                "b", [row("one", 1), row("two", 2, duration=3000)], "two")["statement"]
+        assert statement.startswith("A team of 2 executors did the set of stages")
+        assert " than a team of 1 executor" in statement
 
     def test_slower_cheaper_and_unchanged(self):
         slow = benchmark_compare("b", [row("one", 1, duration=3000), row("two", 2, duration=3600, spent=0.9)],
@@ -27,7 +37,7 @@ class TestBenchmark:
         assert "на 20% медленнее" in slow and "затраты снизились на 10%" in slow
         same = benchmark_compare("b", [row("one", 1, duration=3000, spent=5), row("two", 2, duration=3030, spent=5.05)],
                                  "two")["statement"]
-        assert "за то же время" in same and "затраты не изменились" in same
+        assert "не быстрее, чем" in same and "затраты не изменились" in same
 
     def test_money_is_not_compared_when_a_price_is_unknown(self):
         teams = [row("one", 1), row("two", 2, complete=False)]

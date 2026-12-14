@@ -7,8 +7,9 @@ snapshot per call.
 
 Nothing here can change team state: the connection is opened with
 ``mode=ro`` and ``PRAGMA query_only``, and only a whitelist of columns
-leaves this module. Credential hashes never do, and free-text event
-metadata is reduced to the fields a reader needs (spec v2.1, 16.2, 16.3).
+leaves this module. Credential hashes never do; on the simple level
+free-text event metadata is reduced to the fields a reader needs, and
+the technical level gets it whole (spec v2.1, 16.2, 16.3).
 The one file the board may show outside its own directory is a file of
 a task's result, read exactly as the engine pinned it (``result_file``).
 """
@@ -53,8 +54,7 @@ _SUBMISSION_COLUMNS = ("id, task_id, attempt, commit_sha, base_commit_sha, branc
 # level of one snapshot (v2.1 spec 21).
 TECH_LIMIT = 200
 
-_META_KEYS = ("changed_files", "workspace_violations", "quarantine_dir",
-              "quarantined_at", "submission_id", "uncommitted_changes")
+_META_KEYS = ("changed_files", "workspace_violations", "quarantine_dir")
 # Keys of event metadata safe to expose in the simple level. The remark of
 # a checker is the one the reader is sent to when a task is blocked.
 # "on_behalf_of" (the lead's hand-over for a lost specialist) and
@@ -256,10 +256,13 @@ def snapshot(project_root: Path, team: str, *, level: str = "simple",
             " integration_base_commit, integration_commit_sha, metadata_json FROM runs"
             " WHERE team_id = ? ORDER BY number DESC LIMIT 1", (team,)).fetchone())
         # The pause is a fact of the run, kept in its record (engine.op_pause).
-        paused = bool(run and (run.get("metadata") or {}).get("paused_at"))
+        kept = (run.get("metadata") or {}) if run else {}
+        paused = bool(kept.get("paused_at"))
+        # The stop is read here, while the record is whole: below, the
+        # metadata is cut down to the pause alone.
+        stopped = bool(kept.get("stopped_at"))
         if run:
-            run["metadata"] = {"paused_at": (run.get("metadata") or {}).get("paused_at")} \
-                if paused else {}
+            run["metadata"] = {"paused_at": kept.get("paused_at")} if paused else {}
         tasks = [_decode(r) for r in conn.execute(
             f"SELECT {_TASK_COLUMNS} FROM tasks WHERE team_id = ? ORDER BY rowid",
             (team,))]
@@ -287,10 +290,9 @@ def snapshot(project_root: Path, team: str, *, level: str = "simple",
         # run's record) and outlives the statuses that follow it: a
         # stopped team whose accepted results were merged and applied is
         # "finished", and must not read as if the whole plan were done.
-        stopped = bool(run and (
-            (run.get("metadata") or {}).get("stopped_at")
-            or any(r["event_type"] == "team_aborted" and r["run_id"] == run["id"]
-                   for r in raw_events)))
+        stopped = stopped or bool(run and any(
+            r["event_type"] == "team_aborted" and r["run_id"] == run["id"]
+            for r in raw_events))
         # A check command ran on the merged result and passed
         # (team.py integrate --check): the engine keeps it on the event
         # of the integration that stands now. From the board no check

@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from agent_teams import engine
+from agent_teams import dashboard_data, engine
 from agent_teams.errors import BudgetExceeded, PermissionDenied, UsageError
 
 SCRIPTS = Path(__file__).resolve().parents[2] / \
@@ -219,7 +219,7 @@ class TestTheHardLimit:
         assert cli.main(["budget", "--team", "t", "--project-root", str(team["root"])]) == 0
         out = capsys.readouterr().out
         assert "LIMIT REACHED" in out and "running executors are not stopped" in out
-        assert "1 usage records carry no price" in out
+        assert "1 usage record carries no price" in out
         assert "$0.000325" in out                 # a small sum is shown as it is
 
     def test_a_bad_limit_on_the_command_line(self, tmp_path, capsys):
@@ -248,3 +248,50 @@ class TestABenchmarkDeclared:
         created = engine.op_init(tmp_path, "t", spec)
         assert created["tasks"] == 1
         assert engine.op_status(tmp_path, "t")["team"] == "t"
+        # The board knows the set the team declares, and with how many.
+        declared = dashboard_data.snapshot(tmp_path, "t")["benchmark"]
+        assert declared["name"] == "billing-review"
+        assert declared["rows"][0]["executors"] == 3
+
+
+class TestUsageRecords:
+    def test_usage_is_never_taken_back(self, team):
+        """Before 2.1.0a9 ``tokens --add`` took a negative number: the
+        spend went down, a spent budget looked free again, and a claim
+        the engine had refused went through."""
+        root = team["root"]
+        engine.op_budget(root, "t", team["lead"], usd=ONE_RECORD_USD)
+        spend(root)
+        with pytest.raises(BudgetExceeded, match="BUDGET_LIMIT"):
+            engine.op_claim(root, "t", "b", "w2")
+        with pytest.raises(UsageError, match="negative"):
+            engine.op_tokens(root, "t", "a", -1000, "w1", "glm-5.3-flash")
+        with pytest.raises(BudgetExceeded, match="BUDGET_LIMIT"):
+            engine.op_claim(root, "t", "b", "w2")
+
+    def test_a_record_sent_twice_under_one_key_is_on_the_task_once(self, team):
+        """The storage refused the second record; the task and the journal
+        used to count it all the same. The second answer used to look
+        exactly like the first."""
+        root = team["root"]
+        first = engine.op_tokens(root, "t", "a", 1000, "w1", "glm-5.3-flash",
+                                 dedup_key="usage-1")
+        again = engine.op_tokens(root, "t", "a", 1000, "w1", "glm-5.3-flash",
+                                 dedup_key="usage-1")
+        assert (first["tokens"], again["tokens"]) == (1000, 1000)
+        assert first["recorded"] is True
+        assert (again["recorded"], again["reason"]) == (False, "duplicate")
+        assert engine.op_status(root, "t")["tasks"][0]["tokens"] == 1000
+        journal = (root / ".agent-teams" / "t" / "events.jsonl").read_text(encoding="utf-8")
+        assert journal.count('"token_usage_recorded"') == 1
+
+    def test_zero_adds_nothing_and_is_not_refused(self, team):
+        """The help says "zero or more": zero is accepted, adds nothing,
+        writes no record and no line in the journal."""
+        root = team["root"]
+        engine.op_tokens(root, "t", "a", 1000, "w1", "glm-5.3-flash")
+        journal = root / ".agent-teams" / "t" / "events.jsonl"
+        before = journal.read_text(encoding="utf-8").count('"token_usage_recorded"')
+        answer = engine.op_tokens(root, "t", "a", 0, "w1", "glm-5.3-flash")
+        assert answer == {"task": "a", "tokens": 1000, "recorded": False}
+        assert journal.read_text(encoding="utf-8").count('"token_usage_recorded"') == before

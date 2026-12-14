@@ -13,9 +13,7 @@ language of the product): a test that goes through the command line asks
 from __future__ import annotations
 
 import multiprocessing as mp
-import os
 import time
-from pathlib import Path
 
 import pytest
 

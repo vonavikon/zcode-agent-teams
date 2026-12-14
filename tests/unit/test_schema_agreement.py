@@ -203,6 +203,9 @@ def test_schema_matches_engine(name, tmp_path):
     _, _validator = schema()
     spec = SPECS[name]
     assert schema_ok(spec) == engine_structural_ok(spec, tmp_path), name
+    # The rules copied above are not the engine: the engine itself is
+    # asked too, or a change in validation.py goes unnoticed here.
+    assert schema_ok(spec) == validate_team_spec(spec, tmp_path).ok, name
 
 
 def test_example_files_parse_and_validate(tmp_path):

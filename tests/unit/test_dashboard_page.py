@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from agent_teams import i18n, viewmodel
+from agent_teams import i18n, report, viewmodel
 
 DASH = Path(__file__).resolve().parents[2] / \
     "plugins/agent-teams/skills/agent-teams/scripts/agent_teams/dashboard"
@@ -52,7 +52,7 @@ def agent(**fields) -> dict:
     base = {"name": "AI-аналитик",
             "does": "Собирает и сравнивает данные, делает выводы.",
             "state": "Работает", "state_hint": "выполняет задачу", "icon": "progress",
-            "kind": "working", "doing": "работает над: Собрать отчёт", "silent_s": 125,
+            "state_key": "working", "doing": "работает над: Собрать отчёт", "silent_s": 125,
             "worked_s": 1500, "completed": 0, "total": 1, "checks": None,
             "tasks": [{"id": "a", "title": "Собрать отчёт", "state": "В работе",
                        "kind": "busy"}]}
@@ -144,7 +144,7 @@ def hostile_snapshot() -> dict:
     return snapshot(
         project={"name": EVIL, "goal": EVIL, "started_at": EVIL},
         run={"state": EVIL, "hint": EVIL},
-        agents=[agent(name=EVIL, does=EVIL, doing=EVIL, state=EVIL, kind=EVIL,
+        agents=[agent(name=EVIL, does=EVIL, doing=EVIL, state=EVIL, state_key=EVIL,
                       icon=EVIL), agent(name="AI-проверяющий", checks=EVIL,
                                         completed=EVIL, tasks=[], state=EVIL,
                                         kind=EVIL, icon=EVIL)],
@@ -391,6 +391,22 @@ class TestItRefreshesWithoutDisturbingTheReader:
         assert out["writesAfterNew"] == out["writesAfterFirst"] + 1
         assert out["snapshotFetchesAfterNew"] == 2
         assert "Передал результат на проверку" in out["feedAfterNew"]
+
+    def test_the_feed_keeps_the_place_of_its_reader(self):
+        """The page asked where the reader of the feed was, but the
+        function that draws the feed never answered: the place was read
+        after the repaint. A reader at the newest line lost it on every
+        refresh that added a line, and the feed opened on its oldest
+        line of the window."""
+        newer = snapshot(events=[event(1), event(2, title="Передал результат на проверку")],
+                         last_seq=2)
+        newer2 = snapshot(events=[event(1), event(2, title="Передал результат на проверку"),
+                                  event(3, title="Проверка пройдена")], last_seq=3)
+        out = run("stick", [snapshot(), newer, newer2])
+        assert out["atNewest"]["height"] == 1100        # the box grew: a line arrived
+        assert out["atNewest"]["onNewestLine"] is True
+        assert out["wentUp"]["height"] == 1200          # another line arrived
+        assert out["wentUp"]["top"] == 100              # the reader who went up stays there
 
     def test_a_refresh_rewrites_only_the_blocks_that_changed(self):
         # A new line in the journal: the feed and the progress figures.
@@ -1013,7 +1029,7 @@ class TestTheFeedTools:
                       [fed(), fed(more=True), fed(more=True), fed(more=True)])
         assert steps[1]["pause"] == "Продолжить" and len(fed_titles(steps[1])) == 4
         assert fed_titles(steps[2]) == fed_titles(steps[1])     # held where the reader paused
-        assert steps[2]["pause"] == "Продолжить (1 новых)"
+        assert steps[2]["pause"] == "Продолжить (1 новая)"
         assert fed_titles(steps[3])[-1] == "Передал результат на проверку"
         assert steps[3]["pause"] == "Пауза"
 
@@ -1383,7 +1399,7 @@ class TestTheComparisonCard:
         assert EVIL_ESCAPED in body and EVIL not in body
 
     def test_the_sentence_comes_from_the_engine_as_it_is(self):
-        statement = "Команда из 3 специалистов выполнила набор задач на 25% быстрее, чем команда из 1 исполнителя."
+        statement = "Команда из 3 исполнителей выполнила набор задач на 25% быстрее, чем команда из 1 исполнителя."
         body = run("render", [snapshot(benchmark=self.benchmark(statement=statement))])["dom"]["benchBody"]["html"]
         assert "<p class=\"story-text\"><b>" + statement + "</b></p>" in body
 
@@ -1570,14 +1586,18 @@ class TestEveryStateAndTheEmptyStates:
             label, hint = i18n.t(f"viewmodel.agent_state.{key}.label"), \
                 i18n.t(f"viewmodel.agent_state.{key}.hint")
             dom = run("render", [snapshot(agents=[agent(state=label, state_hint=hint,
-                                                         kind=key, icon=view["icon"],
+                                                         state_key=key, icon=view["icon"],
                                                          doing="дело специалиста")])])["dom"]
             card = dom["teamList"]["html"]
-            assert f'class="person {key}' in card and label in card, key
+            # The key of the state comes from the server; the class is
+            # the tone the stylesheet knows for it, the one the report uses.
+            tone = report._AGENT_TONE[key]
+            assert f'class="person {tone}"' in card, key
+            assert f'class="state {tone}">' in card and label in card, key
             # The card says what the specialist is doing; the hint is in its sheet.
             assert "дело специалиста" in card and self.MARK in card, key
             opened = run("actions", [snapshot(agents=[agent(state=label, state_hint=hint,
-                                                                kind=key, icon=view["icon"])],
+                                                                state_key=key, icon=view["icon"])],
                                               _actions=[["person", "0"]])])["steps"][1]["sheet"]
             assert label in opened and hint in opened, key
 

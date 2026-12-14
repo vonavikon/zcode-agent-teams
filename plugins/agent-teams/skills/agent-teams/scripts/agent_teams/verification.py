@@ -38,6 +38,9 @@ evidence binding:
 - ``EVIDENCE_LINE_MISSING``: line_start is beyond the end of the file
 - ``EVIDENCE_RANGE_INVALID``: a line number that is not a positive
   integer, line_end below line_start or beyond the end of the file
+- ``SNAPSHOT_ROOT_INVALID``: the snapshot root of step 2 is empty, is
+  not a directory or cannot be resolved (a problem of the caller, not
+  of the report: ``path`` is that root)
 
 The lowercase codes (``shape``, ``coverage``, ``evidence``, ...) are the
 checks that existed before this split and keep their meaning.
@@ -400,12 +403,3 @@ def validate_report(report: object, *, task: dict, submission: dict,
     validate_report_structure(report, task=task, submission=submission)
     validate_evidence_existence(report, snapshot_root=snapshot_root)
     return report
-
-
-def report_from_path(path: Path) -> dict:
-    import json
-
-    try:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        _fail("unreadable", f"cannot read the report: {exc}")

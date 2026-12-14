@@ -359,6 +359,11 @@ class TestAbort:
         with pytest.raises(StateRejected, match="cancelled by the lead:") as pulse:
             engine.op_heartbeat(team["root"], "t", "w1", claim["execution_token"])
         assert pulse.value.detail == {"code": "TASK_CANCELLED", "tasks": ["a"]}
+        # A claim of the cancelled stage says the same; it used to answer
+        # with the bare sentence of the state machine.
+        with pytest.raises(StateRejected, match="task a was cancelled by the lead") as again:
+            engine.op_claim(team["root"], "t", "a", "w2")
+        assert again.value.detail == {"code": "TASK_CANCELLED", "tasks": ["a"]}
         # The team goes on: the same specialist takes the next stage.
         engine.op_claim(team["root"], "t", "b", "w1")
         assert task_row(team, "b")["status"] == "in_progress"

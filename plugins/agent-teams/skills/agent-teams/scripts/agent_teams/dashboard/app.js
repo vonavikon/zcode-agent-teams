@@ -219,7 +219,6 @@
     svg.removeChild(probe);
     return widest || Infinity;
   }
-  function lines(parts) { return parts.filter(Boolean).map(function (p) { return "<p>" + esc(p) + "</p>"; }).join(""); }
   /* Technical fields as one "key: value" line each; empty fields are left
      out, nested ones stay JSON. Readable first, complete second. The key
      and the value are two colours, so the eye finds the field by its key
@@ -429,7 +428,14 @@
     paint($("nowList"), html);
   }
 
-  function renderTeam(agents, tasks) {
+  /* The tone of a specialist's pill. The server sends the key of the
+     state (the word changes with the language, the key never); the
+     stylesheet knows five tones, the same ones the report uses. */
+  var AGENT_TONE = {working: "busy", verifying: "busy", waiting: "attention",
+                    recovering: "attention", problem: "problem", done: "done", free: "idle"};
+  function agentTone(a) { return AGENT_TONE[a.state_key] || "idle"; }
+
+  function renderTeam(agents) {
     paint($("teamList"), fold("teamList", agents, function (a, index) {
       var facts = [];
       if (a.checks != null) facts.push(tr("page.team.checks") + (Number(a.checks) || 0) +
@@ -438,11 +444,11 @@
       if (a.worked_s != null) facts.push(tr("page.team.in_work") + ' <span data-worked="' + (Number(a.worked_s) || 0) + '" data-live="1">' + fmtDur(Number(a.worked_s) || 0) + "</span>");
       if (a.silent_s != null) facts.push('<span data-silent="' + (Number(a.silent_s) || 0) + '">' +
         esc(tr("page.silent_ago", {duration: fmtDur(Number(a.silent_s) || 0)})) + "</span>");
-      return '<article class="person ' + esc(a.kind || "idle") + '" role="button" tabindex="0" data-specialist="' + index + '">' +
+      return '<article class="person ' + agentTone(a) + '" role="button" tabindex="0" data-specialist="' + index + '">' +
         '<div class="avatar" aria-hidden="true">' + esc(roleLetter(a.name)) + '</div>' +
         '<div class="who"><h3>' + esc(a.name) + '</h3><div class="does">' + esc(a.does) + '</div>' +
         '<div class="doing">' + esc(a.doing) + '</div><div class="facts">' + facts.join(" · ") + "</div></div>" +
-        '<span class="state ' + esc(a.kind || "idle") + '">' + icon(a.icon) + esc(a.state) + "</span>" +
+        '<span class="state ' + agentTone(a) + '">' + icon(a.icon) + esc(a.state) + "</span>" +
         "</article>";
     }) || '<div class="empty">' + esc(tr("page.team.empty")) + '</div>');
   }
@@ -492,6 +498,10 @@
   }
 
   function renderFeed(events, knownSeq) {
+    // Where the reader of the feed is, read before the lines change: a
+    // reader at the newest line stays on it, one who went up to read
+    // the history stays where they are (render hands this to layout).
+    var stick = atBottom($("feed"));
     var all = feedItems(events);
     var shown = all.filter(feedMatches);
     var listEvents = shown;
@@ -538,6 +548,7 @@
         techBlock(e.tech) +
         "</div></div>";
     }).join("") || '<div class="empty">' + esc(all.length ? tr("page.feed.empty_filtered") : tr("page.feed.empty")) + "</div>");
+    return stick;
   }
 
   /* ---- the plan as a graph (spec 6): left to right, the position is the
@@ -617,7 +628,7 @@
   }
   function redrawGraph() { if (lastSnap) renderGraph(lastSnap.tasks); }
   (function graphControls() {
-    var svg = $("graph"), wrap = $("graphWrap"), drag = null, moved = false;
+    var wrap = $("graphWrap"), drag = null, moved = false;
     function zoom(factor, cx, cy) {
       var k = Math.min(2.5, Math.max(0.25, graph.k * factor));
       graph.x = cx - (cx - graph.x) * (k / graph.k);
@@ -667,7 +678,7 @@
       if (lastSnap) renderTimeline(lastSnap.timeline);   // the column of names follows the card
     });
   })();
-  opener($("graph"), "data-task", function (id) { openSheet("task", id); loadHistory(id); });
+  opener($("graph"), "data-task", openStage);
 
   /* ---- the timeline (spec 7): what the journal says happened, and when ---- */
   var SPAN_ORDER = ["work", "check", "fix", "wait", "recovery", "done", "stopped"];
@@ -750,7 +761,7 @@
       return '<span class="legend-item"><i class="swatch ' + esc(kind) + '"></i>' + esc(tl.span_text[kind] || kind) + "</span>";
     }).join("") + '<span class="legend-item"><i class="swatch mark"></i>' + esc(tr("page.timeline.event")) + "</span>");
   }
-  opener($("timeline"), "data-task", function (id) { openSheet("task", id); loadHistory(id); });
+  opener($("timeline"), "data-task", openStage);
 
   /* ---- the activity feed: filters, search, pause, further back (spec 9) ---- */
   var feedView = { q: "", kind: "all", who: "", task: "", hour: false, paused: false, frozen: null,
@@ -816,7 +827,7 @@
     });
   })();
   function redrawFeed() { if (lastSnap) renderFeed(lastSnap.events, null); }
-  opener($("feed"), "data-task", function (id) { openSheet("task", id); loadHistory(id); });
+  opener($("feed"), "data-task", openStage);
 
   /* ---- what the numbers mean (spec 10 to 13). A figure always comes
      with the words that say what it counts; a bar gets its width through
@@ -1019,7 +1030,7 @@
   /* Tokens and the price per model (spec 11.3), for the technical
      reader only: the simple level is not loaded with tariffs. A block
      per model, so it fits any width without a scroll of its own. */
-  var KNOWN_QUALITY = ["estimated", "stored", "unknown"];   // the qualities of a price the board words
+  var KNOWN_QUALITY = ["estimated", "unknown"];   // the two qualities of a price the engine writes
   function modelsList(rows) {
     rows = list(rows);
     if (store.mode !== "advanced" || !rows.length) return "";
@@ -1145,7 +1156,7 @@
         return e.by === sheetTarget.key || (e.by == null && e.specialist === a.name);
       }).reverse();
       html = '<p class="does">' + esc(a.does) + "</p>" +
-        '<div class="row"><span class="state ' + esc(a.kind || "idle") + '">' + icon(a.icon) + esc(a.state) + "</span>" +
+        '<div class="row"><span class="state ' + agentTone(a) + '">' + icon(a.icon) + esc(a.state) + "</span>" +
         "<span>" + esc(a.state_hint) + "</span></div>" +
         "<h3>" + esc(tr("page.sheet.current_work")) + "</h3><p>" + esc(a.doing) + "</p>" +
         (a.checks != null ? "<h3>" + esc(tr("page.sheet.checks")) + "</h3><p>" +
@@ -1283,7 +1294,7 @@
     });
   }
   opener($("teamList"), "data-specialist", function (index) { openSheet("specialist", Number(index)); });
-  opener($("planList"), "data-task", function (id) { openSheet("task", id); loadHistory(id); });
+  opener($("planList"), "data-task", openStage);
 
   function loadHistory(id) {
     fetch("/api/tasks/" + encodeURIComponent(id) + API + "&level=" + encodeURIComponent(store.mode),
@@ -1296,6 +1307,9 @@
       })
       .catch(function () { /* the sheet keeps what the snapshot already told */ });
   }
+  /* A stage is opened the same way from the plan, the graph, the timeline
+     and the feed: its sheet, with the history the snapshot does not carry. */
+  function openStage(id) { openSheet("task", id); loadHistory(id); }
 
   /* The bento area has two columns and cards of very different heights (an
      empty attention card is one line, two blocked tasks are a page). A
@@ -1336,7 +1350,7 @@
     setUpdated(snap.now);
     renderProgress(snap.progress);
     renderNow(snap.tasks, snap.cost);
-    renderTeam(snap.agents, snap.tasks);
+    renderTeam(snap.agents);
     renderPlan(snap.tasks);
     renderGraph(snap.tasks);
     renderTimeline(snap.timeline);

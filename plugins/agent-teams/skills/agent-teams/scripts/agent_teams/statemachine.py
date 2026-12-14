@@ -9,11 +9,13 @@ Edges (source -> target: who may initiate)::
 
     pending              -> in_progress            executor, lead
     pending              -> cancelled              lead
-    in_progress          -> awaiting_verification  executor
+    in_progress          -> awaiting_verification  executor, lead
+    in_progress          -> cancelled              lead
     in_progress          -> blocked                recovery, lead
     awaiting_verification-> in_progress            gate (FAIL below the limit)
     awaiting_verification-> completed              gate (PASS)
     awaiting_verification-> blocked                gate (FAIL at the limit)
+    awaiting_verification-> cancelled              lead
     blocked              -> pending                lead, recovery
 
 ``completed`` and ``cancelled`` are terminal. A completed task is never
@@ -42,9 +44,6 @@ class TaskStatus(str, Enum):
     BLOCKED = "blocked"
     CANCELLED = "cancelled"
 
-
-ACTIVE_STATUSES = frozenset(TaskStatus) - {TaskStatus.COMPLETED, TaskStatus.CANCELLED}
-TERMINAL_STATUSES = frozenset({TaskStatus.COMPLETED, TaskStatus.CANCELLED})
 
 # Kinds of initiator, used by the role checks of the engine.
 EXECUTOR, LEAD, RECOVERY, GATE = "executor", "lead", "recovery", "gate"
@@ -210,7 +209,3 @@ def apply_transition(
         task_id=task_id, actor_id=actor_id, timestamp=timestamp, metadata=event_meta,
     )
     return {**task, **assignments, "updated_at": timestamp}
-
-
-def status_values() -> list[str]:
-    return [status.value for status in TaskStatus]

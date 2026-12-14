@@ -207,7 +207,12 @@ def normalize_acceptance(raw: object) -> list[dict]:
 
 
 def _deps_graph(tasks: list[dict]) -> dict[str, list[str]]:
-    return {t["id"]: list(t.get("deps", [])) for t in tasks}
+    # A dependency list of the wrong shape is an error of the validation;
+    # here it counts as empty, so that a reader of the graph never walks
+    # what is not a list.
+    return {t.get("id"): [d for d in t.get("deps", []) if isinstance(d, str)]
+            if isinstance(t.get("deps"), list) else []
+            for t in tasks}
 
 
 def find_cycle(tasks: list[dict]) -> list[str] | None:
@@ -301,9 +306,10 @@ def find_write_overlaps(tasks: list[dict],
     by_task: dict[str, list[str]] = {}
     for task in tasks:
         raw_paths = task.get("files_write", [])
-        if not isinstance(raw_paths, list):
-            continue
-        by_task[task["id"]] = [fold(p) if isinstance(p, str) else p for p in raw_paths]
+        task_id = task.get("id")
+        if not isinstance(raw_paths, list) or not isinstance(task_id, str):
+            continue  # already reported as E_TASK_FIELD_TYPE or E_TASK_ID_INVALID
+        by_task[task_id] = [fold(p) if isinstance(p, str) else p for p in raw_paths]
     ids = sorted(by_task)
     overlaps: list[Overlap] = []
     for i, a in enumerate(ids):
@@ -320,7 +326,7 @@ def find_write_overlaps(tasks: list[dict],
 # ---------------------------------------------------------------- spec
 
 
-def _check_agents(spec: dict, errors: list, warnings: list) -> dict[str, str]:
+def _check_agents(spec: dict, errors: list) -> dict[str, str]:
     roles: dict[str, str] = {}
     agents = spec.get("agents")
     if agents is None:
@@ -355,7 +361,7 @@ def _check_agents(spec: dict, errors: list, warnings: list) -> dict[str, str]:
     return roles
 
 
-def _check_config(spec: dict, errors: list, warnings: list) -> dict:
+def _check_config(spec: dict, errors: list) -> dict:
     config = spec.get("config")
     if config is None:
         return {}
@@ -373,11 +379,11 @@ def _check_config(spec: dict, errors: list, warnings: list) -> dict:
     except UsageError as exc:
         errors.append(Issue("E_CONFIG_INVALID", str(exc)))
     limits = {
-        "max_verification_failures": (int, 1),
-        "max_execution_retries": (int, 0),
-        "max_agent_restarts": (int, 0),
+        "max_verification_failures": 1,
+        "max_execution_retries": 0,
+        "max_agent_restarts": 0,
     }
-    for key, (kind, minimum) in limits.items():
+    for key, minimum in limits.items():
         if key in config:
             value = config[key]
             if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
@@ -432,8 +438,8 @@ def validate_team_spec(spec: object, project_root: Path,
         if key in spec:
             _check_text(spec[key], key, TEXT_LIMITS[key], errors)
 
-    config = _check_config(spec, errors, warnings)
-    roles = _check_agents(spec, errors, warnings)
+    config = _check_config(spec, errors)
+    roles = _check_agents(spec, errors)
 
     tasks = spec.get("tasks")
     if tasks is None:
@@ -523,9 +529,12 @@ def validate_team_spec(spec: object, project_root: Path,
     known = set(ids)
     for task in parsed:
         where = f"tasks[{task.get('id', '?')}]"
-        deps = task.get("deps", [])
+        # A value that is not a list was reported above as a wrong type
+        # and is walked no further.
+        deps = task.get("deps")
+        deps = deps if isinstance(deps, list) else []
         for dep in deps:
-            if dep == task["id"]:
+            if dep == task.get("id"):
                 errors.append(Issue("E_DEP_SELF",
                                     f"{where}: the task depends on itself"))
             elif dep not in known:
@@ -554,7 +563,7 @@ def validate_team_spec(spec: object, project_root: Path,
                 except UsageError as exc:
                     code = "E_PATH_" + _path_code(str(exc))
                     errors.append(Issue(code, f"{where}.{key}: {exc}",
-                                        path=raw, task_ids=(task["id"],)))
+                                        path=raw, task_ids=(task.get("id"),)))
                     continue
                 fold = norm.casefold() if case_fold else norm
                 if fold in seen_norm and seen_norm[fold] != norm:
@@ -562,12 +571,12 @@ def validate_team_spec(spec: object, project_root: Path,
                         "W_PATH_CASE_COLLISION",
                         f"{where}.{key}: {seen_norm[fold]!r} and {norm!r} differ "
                         "only by case on this file system",
-                        path=norm, task_ids=(task["id"],)))
+                        path=norm, task_ids=(task.get("id"),)))
                 elif norm in seen_norm:
                     warnings.append(Issue(
                         "W_PATH_DUPLICATE",
                         f"{where}.{key}: duplicate path {norm!r}",
-                        path=norm, task_ids=(task["id"],)))
+                        path=norm, task_ids=(task.get("id"),)))
                 seen_norm[fold] = norm
         def _safe_norm(raw: object) -> str | None:
             try:
@@ -589,7 +598,7 @@ def validate_team_spec(spec: object, project_root: Path,
                 "W_READ_WRITE_SAME_FILE",
                 f"{where}: {', '.join(sorted(both))} is both in files_read and "
                 "files_write of one task",
-                path=", ".join(sorted(both)), task_ids=(task["id"],)))
+                path=", ".join(sorted(both)), task_ids=(task.get("id"),)))
 
     # write overlaps
     if not find_cycle(parsed):

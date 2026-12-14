@@ -280,8 +280,15 @@
     "ru": "Продолжить"
   },
   "page.feed.resume_new": {
-    "en": " ({n} new)",
-    "ru": " ({n} новых)"
+    "en": {
+      "one": " ({n} new)",
+      "other": " ({n} new)"
+    },
+    "ru": {
+      "one": " ({n} новая)",
+      "few": " ({n} новых)",
+      "other": " ({n} новых)"
+    }
   },
   "page.feed.older": {
     "en": "Show earlier",
@@ -949,10 +956,6 @@
   "page.price.estimated": {
     "en": "an estimate from the price table",
     "ru": "оценка по таблице цен"
-  },
-  "page.price.stored": {
-    "en": "the price of the moment of the work",
-    "ru": "цена на момент работы"
   },
   "page.price.unknown": {
     "en": "unknown",

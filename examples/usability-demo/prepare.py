@@ -100,7 +100,7 @@ def main(folder: str) -> int:
     deliver(root, claim, "analyst-1", "out/research.md", "пять конкурентов и их цены\n")
     engine.op_verify(root, TEAM, "research", "pass", "", lead, override_reason="демо: принят без проверки")
     # 2. A specialist who stopped answering was replaced by another.
-    lost = engine.op_claim(root, TEAM, "risks", "analyst-2")
+    engine.op_claim(root, TEAM, "risks", "analyst-2")
     with open_store(root / ".agent-teams" / TEAM) as store, store.transaction():
         store.update_task(TEAM, "risks", heartbeat_at="2000-01-01T00:00:00.000Z")
     engine.op_recover(root, TEAM, lead)

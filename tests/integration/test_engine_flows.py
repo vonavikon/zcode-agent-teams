@@ -48,6 +48,19 @@ def full_cycle(root, team, tid, assignee, verdicts, lead_token):
     return claim, outcome
 
 
+class TestTheMirrorForOldTools:
+    def test_a_criterion_is_one_line_of_text_in_the_v02_mirror(self, project):
+        """Inside the engine a criterion is an object (id, description,
+        type); tools of v0.2 read one line of text. The line that was to
+        tell the two apart was the wrong way round: a string was asked
+        for a description, and an object went out whole."""
+        init_team(project, [task("api", "w1"), task("docs", "w2")])
+        mirror = json.loads((project / ".agent-teams" / "t" / "tasks.json")
+                            .read_text(encoding="utf-8"))
+        assert {t["id"]: t["acceptance"] for t in mirror["tasks"]} == {
+            "api": ["api done"], "docs": ["docs done"]}
+
+
 class TestScenarioA_ThreeParallelTasks:
     def test_all_pass(self, project):
         created = init_team(project, [task("a", "w1"), task("b", "w2"),
@@ -280,8 +293,15 @@ class TestGuards:
     def test_heartbeat_extends_lease(self, project):
         created = init_team(project, [task("a", "w1")])
         claim = engine.op_claim(project, "t", "a", "w1")
+        stale = "2000-01-01T00:00:00.000Z"
+        team_dir = project / ".agent-teams" / "t"
+        with open_store(team_dir) as store:
+            with store.transaction():
+                store.update_task("t", "a", lease_expires_at=stale)
         result = engine.op_heartbeat(project, "t", "w1", claim["execution_token"])
         assert result["task"] == "a"
+        with open_store(team_dir) as store:
+            assert store.get_task("t", "a")["lease_expires_at"] > stale
         with pytest.raises(PermissionDenied):
             engine.op_heartbeat(project, "t", "w1", "wrong")
 

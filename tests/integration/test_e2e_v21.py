@@ -105,10 +105,6 @@ def board(root: Path) -> dict:
     return dashboard_data.snapshot(root, "t")
 
 
-def root_path(project: Path) -> Path:
-    return project
-
-
 def stages_of(snap: dict) -> dict:
     return {t["title"]: t for t in snap["tasks"]}
 
@@ -216,7 +212,7 @@ def test_c_a_specialist_who_stopped_answering_is_replaced(project):
     assert incident["human_needed"] is False
     # One loss is one line in the feed too: the archive of the old
     # workspace, which the engine writes as a second timeout, is a note.
-    feed = dashboard_data.snapshot(root_path(project), "t", event_limit=100)["events"]
+    feed = dashboard_data.snapshot(project, "t", event_limit=100)["events"]
     assert [e["title"] for e in feed].count("Специалист перестал отвечать") == 1
     assert not [e for e in feed if "архив" in e["title"]]
     assert stages_of(snap)["Этап 1"]["state"] == "Принято"

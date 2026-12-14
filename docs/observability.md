@@ -18,11 +18,13 @@ recovery rate, tokens per task, cost per task and per successful task,
 wall time versus the sequential estimate, and the speedup number
 (multi-agent vs single-agent).
 
-`report --out FILE` writes a self-contained HTML report from the engine
-state (DAG, statuses, attempts, blocks, conflicts, tokens, cost): no
-Langfuse and no network needed.
+`report --out FILE` writes a self-contained HTML report for a manager
+from the board's own snapshot: no Langfuse and no network needed.
 
 Langfuse export (`langfuse`): one trace per run, a span per task and per
 verification attempt, a score per verdict, models and cost in the trace
 metadata. Idempotent per run through the exports table payload hash;
 retries with backoff; re-uploading an unchanged run is a no-op.
+`.mcp.example.json` in the root of the repository shows how an assistant
+tool can be pointed at a Langfuse project over MCP (the address and the
+credentials there are placeholders); the engine does not read that file.

@@ -388,7 +388,7 @@ def task_view(task: dict, *, level: str = "simple", now: datetime | None = None,
             "files_read": task.get("files_read"), "files_write": task.get("files_write"),
             "acceptance": task.get("acceptance"),
             "deps": deps, "restarts": task.get("restarts"),
-            "files_write": task.get("files_write"), "criteria": task.get("acceptance"),
+            "criteria": task.get("acceptance"),
             "heartbeat_at": task.get("heartbeat_at"),
             "lease_expires_at": task.get("lease_expires_at"),
         }
@@ -460,6 +460,12 @@ def _agent_state(agent: dict, tasks: list[dict], *, stale_s: int | None,
     return "free", i18n.t("viewmodel.agent_doing.free")
 
 
+def _free_hint(stopped: bool, finished: bool) -> str:
+    """The hint of a specialist who is free in a team that has no next stage."""
+    return i18n.t("viewmodel.agent_state.free.hint_stopped" if stopped
+                  else "viewmodel.agent_state.free.hint_finished")
+
+
 def agent_view(agent: dict, tasks: list[dict], *, level: str = "simple",
                now: datetime | None = None, threshold_s: float = 900.0,
                name: str | None = None, stopped: bool = False,
@@ -486,8 +492,7 @@ def agent_view(agent: dict, tasks: list[dict], *, level: str = "simple",
                               stopped=stopped, lost=lost, finished=finished)
     words = _state_words("agent_state", key)
     if key == "free" and (stopped or finished):
-        words["hint"] = i18n.t("viewmodel.agent_state.free.hint_stopped" if stopped
-                               else "viewmodel.agent_state.free.hint_finished")
+        words["hint"] = _free_hint(stopped, finished)
     if _set_free(agent, tasks, lost):
         words["hint"] = i18n.t("viewmodel.agent_state.problem.hint_set_free")
     mine = _stages_of(agent, tasks)
@@ -540,8 +545,7 @@ def verifier_view(tasks: list[dict], attempts: list[dict],
     key = "verifying" if waiting else "free"
     words = _state_words("agent_state", key)
     if (stopped or finished) and key == "free":
-        words["hint"] = i18n.t("viewmodel.agent_state.free.hint_stopped" if stopped
-                               else "viewmodel.agent_state.free.hint_finished")
+        words["hint"] = _free_hint(stopped, finished)
     # Only the checks the checker really made: an attempt the engine
     # records behind a decision of the lead is not one, whatever its
     # verdict says.
@@ -743,7 +747,7 @@ def attention_items(tasks: list[dict], run: dict | None, *,
     for t in tasks:
         if t["status"] != "blocked":
             continue
-        title, what, tried, action = _blocked_explanation(
+        _, what, tried, action = _blocked_explanation(
             t.get("blocked_reason") or "",
             failures=t.get("verification_failures"), restarts=t.get("restarts"))
         items.append({
@@ -876,7 +880,7 @@ def cost_view(usage: list[dict], *, task_of: dict | None = None,
     unknown_task: dict[str, int] = {}
     unknown_role: dict[str, int] = {}
     for u in usage:
-        cost, quality = cost_of(u)
+        cost, _quality = cost_of(u)
         task = (task_of or {}).get(u.get("task_id"))
         role = (role_of or {}).get(u.get("agent_id"))
         if cost is None:

@@ -1,9 +1,9 @@
 ---
 name: agent-teams
-description: Run a team of agents in ZCode when the user asks for "agent teams", "a team of agents", "waves of executor + verifier", "review in N lenses", "competing hypotheses" or "parallel implementation by layers". Parallel executors get isolated git worktrees, machine-checked acceptance criteria, an integration gate, run metrics and a Langfuse export. Also for the Russian wording: «командой агентов», «волны исполнитель + верификатор», «ревью в N линз», «параллельная реализация по слоям».
+description: Run a team of agents in ZCode when the user asks for "agent teams", "a team of agents", "waves of executor + verifier", "review in N lenses", "competing hypotheses" or "parallel implementation by layers". Parallel executors get isolated git worktrees, an acceptance gate before integration, run metrics and a Langfuse export. Also for the Russian wording: «командой агентов», «волны исполнитель + верификатор», «ревью в N линз», «параллельная реализация по слоям».
 ---
 
-# Agent Teams for ZCode (v1.0)
+# Agent Teams for ZCode
 
 A port of the Claude Code Agent Teams approach with the acceptance loop
 enforced by the engine, not by discipline. The lead is the main session
@@ -15,6 +15,9 @@ under `.agent-teams/<team>/` with v0.2-compatible JSON mirrors.
 There are two ways to give the team its work. When the owner describes
 it in words, start with the brief (step 1): the owner never writes a
 specification. When a specification exists already, start at step 3.
+Every `python` below is Python 3.10 or newer; where the machine has no
+`python` command (a clean macOS or Linux), read `python3`. The engine
+needs `git` on the machine for the isolated workspaces.
 
 1. **Brief** (the owner's words): write `brief.json` with the owner as
    you talk (the fields are documented at the top of
@@ -72,7 +75,7 @@ specification. When a specification exists already, start at step 3.
    the stage (the files are kept in quarantine, and the answer of
    `recover` says where).
 7. **Integrate**: `team.py integrate --team <id> --lead-token <tok> [--check CMD] [--apply]`
-   merges the accepted branches, runs the integration check when
+   merges the accepted commit SHAs, runs the integration check when
    `--check CMD` is given, refuses to finish the run on conflicts or
    regressions. The board says the results passed a check only when one
    ran; without `--check` it says they are merged into one.
@@ -95,8 +98,9 @@ specification. When a specification exists already, start at step 3.
    board with the lead's authority:
    `python <skill>/scripts/team.py ui --team <id> --project-root <root> --lead-token-file <a file only you can read>`
    The token stays in the memory of that process; the page never sees
-   it. The card "Что можно сделать" then offers what the engine would
-   accept right now: put the team on pause and take it off, allow one
+   it. The card "What you can do" ("Что можно сделать" in Russian) then
+   offers what the engine would accept right now: put the team on pause
+   and take it off, allow one
    more attempt of a blocked stage, cancel a stage, stop the whole team
    (every stage not finished is cancelled; what passed the gate can
    still be merged; a stopped team is not resumed, and the board keeps
@@ -106,9 +110,10 @@ specification. When a specification exists already, start at step 3.
    consequences. Start it this way only at the owner's own machine: the
    board has no authentication.
 11. **The report for a manager**: `team.py report --team <id> --project-root <root> --out report.html`,
-   or the link "Скачать отчёт о работе команды" on the board (it needs
-   no authority). One file in plain words, twelve sections, fit to
-   show to a manager; the technical details are folded at its end.
+   or the link "Download the report of the team's work" ("Скачать отчёт
+   о работе команды" in Russian) on the board (it needs no authority).
+   One file in plain words, twelve sections, fit to show to a manager;
+   the technical details are folded at its end.
 12. **Budget** (when the owner agrees one): put it in the spec's config
    (`budget_usd`, `budget_per_task_usd`, `budget_warn_ratio`) or set it
    as the lead:
@@ -155,8 +160,8 @@ the board shows them to the owner as they are, so write them for the
 owner, not for the engine.
 
 Acceptance types: `test`, `file_check`, `security_check` (each requires a
-`verification` shell command the engine runs in the task workspace, in
-the environment of this engine: `python` is the interpreter the engine
+`verification` shell command the engine runs in the snapshot of the
+submission, in the environment of this engine: `python` is the interpreter the engine
 was started from, also named by `$AGENT_TEAMS_PYTHON`; a test that
 existed before the task proves nothing about it, so make the criterion
 prove the new file first: `test -f reports/security.md && python -m doctest reports/security.md`),
@@ -178,16 +183,18 @@ the comparison is worth nothing.
 Lifecycle: `init` (from `--tasks` or from `--brief`), `claim --by`,
 `submit --token` (the specialist) or `submit --lead-token --reason`
 (the lead, for a specialist whose token was lost),
-`verify --verdict --lead-token`, `release`, `cancel`,
-`abort --lead-token [--reason]` (the whole team), `recover`,
-`heartbeat`, `pause --lead-token [--reason]`, `resume --lead-token`.
+`verify --verdict --lead-token`, `release --lead-token`, `cancel --lead-token`,
+`abort --lead-token [--reason]` (the whole team), `recover --lead-token
+[--task]`, `heartbeat`, `pause --lead-token [--reason]`, `resume --lead-token`.
 Inspection: `status`, `inspect`, `graph`, `agents`, `logs`, `diff`,
 `workspace`, `plan`.
 Economics: `tokens`, `usage --notification FILE`, `cost`, `metrics`,
 `report --out FILE`, `langfuse`.
 Budget: `budget [--usd n | none] [--per-task n | none] [--warn-ratio r]
 [--lead-token]`.
-Integration: `integrate [--check CMD] [--apply]`.
+Integration: `integrate --lead-token [--check CMD] [--apply]`,
+`apply --lead-token` (the fast-forward alone, after an integrate without
+`--apply`).
 Mailbox: `message`, `read`. Board: `ui [--host] [--port] [--open]
 [--lead-token | --lead-token-file]`.
 Starting from the owner's words: `plan --brief FILE` (answers a
@@ -196,7 +203,8 @@ FILE`.
 All commands take `--project-root` and `--json`. The words of a
 command, of the board and of the report are English; `init`, `plan`,
 `report` and `status` take `--lang ru` for Russian, the board takes
-`?lang=ru` in its address or the field in its header (`docs/i18n.md`).
+`?lang=ru` in its address or the field in its header; every word of
+the three comes from one dictionary.
 
 `team.py budget` without the lead token shows the limits, the known
 spend and the state (no budget, within, warning, limit reached) as the

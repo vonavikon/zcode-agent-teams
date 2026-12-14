@@ -1,4 +1,4 @@
-"""CLI smoke test: ateam.py as a real subprocess, exit codes included."""
+"""CLI smoke test: team.py as a real subprocess, exit codes included."""
 from __future__ import annotations
 
 import json
@@ -6,13 +6,13 @@ import subprocess
 import sys
 from pathlib import Path
 
-ATEAM = Path(__file__).resolve().parents[2] / \
-    "plugins/agent-teams/skills/agent-teams/scripts/ateam.py"
+LAUNCHER = Path(__file__).resolve().parents[2] / \
+    "plugins/agent-teams/skills/agent-teams/scripts/team.py"
 
 
 def run(*args, root: Path):
     proc = subprocess.run(
-        [sys.executable, str(ATEAM), *args, "--project-root", str(root)],
+        [sys.executable, str(LAUNCHER), *args, "--project-root", str(root)],
         capture_output=True, text=True, timeout=60)
     return proc
 
@@ -78,3 +78,14 @@ def test_full_cli_flow_with_exit_codes(tmp_path):
     proc = run("init", "--team", "bad", "--tasks", str(bad), root=tmp_path)
     assert proc.returncode == 1
     assert "E_ACCEPTANCE_EMPTY" in proc.stderr
+
+
+def test_the_launcher_works_when_python_is_started_isolated(tmp_path):
+    """With ``-I`` Python does not put the folder of the script on the
+    path, and the launcher could not find its package. The launcher
+    removed in 2.1.0a9 put it there itself; this one did not."""
+    proc = subprocess.run(
+        [sys.executable, "-I", str(LAUNCHER), "--help", "--project-root", str(tmp_path)],
+        capture_output=True, text=True, timeout=60)
+    assert proc.returncode == 0, proc.stderr
+    assert "usage: team.py" in proc.stdout

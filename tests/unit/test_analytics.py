@@ -162,7 +162,7 @@ class TestQuality:
     def test_the_story_says_it_in_words(self):
         tasks, attempts = self.team()
         assert quality_view(tasks, attempts, {"c"})["story"] == (
-            "1 из 2 результатов прошли проверку с первого раза. Ещё 1 результат пришлось переделать. "
+            "1 из 2 результатов прошёл проверку с первого раза. Ещё 1 результат пришлось переделать. "
             "1 результат принят решением руководителя команды, без проверки.")
         three = [task(t, "completed", submitted_at="x") for t in "abc"]
         attempts = [check("a", 1, "pass"), check("b", 1, "fail"), check("b", 2, "pass"),
@@ -223,6 +223,23 @@ class TestBudget:
         view = budget_view(self.cost(7.5, unknown=2), {"budget_usd": 10}, [])
         assert view["spent_text"] == "$7.50" and "цена части записей неизвестна" in view["story"]
         assert view["complete"] is False
+
+    def test_one_record_reads_as_one_in_both_languages(self):
+        """Three sentences had one form for every number: "1 usage
+        records", "Цена 1 записей", "1 из 3 результатов прошли"."""
+        view = budget_view(self.cost(0.0, unknown=1), {}, [])
+        assert "Цена 1 записи об использовании неизвестна" in view["story"]
+        with i18n.use("en"):
+            view = budget_view(self.cost(0.0, unknown=1), {}, [])
+            assert "The price of 1 usage record is unknown" in view["story"]
+            view = budget_view(self.cost(0.0, unknown=2), {}, [])
+            assert "The price of 2 usage records is unknown" in view["story"]
+        tasks = [task("a", "completed", submitted_at="x"), task("b", "completed", submitted_at="x"),
+                 task("c", "completed", submitted_at="x")]
+        attempts = [check("a", 1, "pass"), check("b", 1, "fail"), check("b", 2, "pass"),
+                    check("c", 1, "fail"), check("c", 2, "pass")]
+        assert quality_view(tasks, attempts, set())["story"].startswith(
+            "1 из 3 результатов прошёл проверку с первого раза.")
 
     def test_the_limit_of_one_task(self):
         cost = self.cost(5, by_task={"Задача A": 3.0, "Задача B": 1.0})

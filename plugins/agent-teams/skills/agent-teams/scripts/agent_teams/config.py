@@ -7,6 +7,7 @@ agent. The keys are the same ones validation.py accepts in a spec.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from .errors import UsageError

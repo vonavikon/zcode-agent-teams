@@ -2,13 +2,15 @@
 
 Python stdlib only: ``http.server`` on a thread, SQLite read through
 ``dashboard_data``. Binds to 127.0.0.1 by default, serves the dashboard
-assets and a read-only JSON API, and never changes team state.
+assets and a read-only JSON API, and never changes team state itself:
+the owner's actions are done by the engine (v2.1 spec 17).
 
 Security posture, by construction:
 - loopback bind unless the owner asks for another host explicitly;
 - the project root is fixed by the command that started the server; the
   browser can only name a team inside it, never a path;
-- GET only, every path resolved inside the static directory (no traversal);
+- GET, and POST to one address only (``/api/actions``, v2.1 spec 17);
+  every static path is resolved inside the static directory (no traversal);
 - the state database is never written. SQLite itself may create its
   empty ``-shm`` and ``-wal`` sidecars next to it when a read-only
   connection opens a WAL database for the first time: that is the
@@ -19,7 +21,8 @@ Security posture, by construction:
 - while bound to loopback, a ``Host`` header that names another machine
   is refused: that is what a rebinding attack looks like;
 - no secret reaches the frontend: the payload is built from a column
-  whitelist, and the lead token is never read here.
+  whitelist, and the lead token the server may hold never leaves this
+  process: no response, page or log carries it.
 """
 from __future__ import annotations
 
@@ -448,11 +451,10 @@ class DashboardServer(ThreadingHTTPServer):
     # already listened on; a taken port must fail there as it does on Unix.
     allow_reuse_address = os.name != "nt"
 
-    def __init__(self, address: tuple, project_root: Path, team: str,
+    def __init__(self, address: tuple, project_root: Path,
                  lead_token: str | None = None):
         super().__init__(address, _Handler)
         self.project_root = project_root
-        self.team = team
         # The lead's authority for the board's actions (v2.1 spec 17). It
         # lives in this process only: never in a response, a log or a page.
         self.lead_token = lead_token or None
@@ -482,7 +484,7 @@ def _bind(project_root: Path, team: str, host: str, port: int,
         raise UsageError(f"team {team!r} has no state at"
                         f" {team_dir(project_root, team)}; run init first")
     try:
-        return DashboardServer((host, port), project_root, team, lead_token)
+        return DashboardServer((host, port), project_root, lead_token)
     except OSError:
         return None
 

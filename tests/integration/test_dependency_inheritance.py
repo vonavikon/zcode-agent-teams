@@ -1,16 +1,15 @@
-"""RED SPEC, Milestone 1 "Engine Integrity": dependency inheritance
+"""Spec tests, Milestone 1 "Engine Integrity": dependency inheritance
 (v2.1 spec 3.3, task dep-inherit).
 
 Dependent tasks inherit the ACCEPTED results of their parents. Engine
-2.0.0 only orders execution by deps: op_claim refuses until the deps are
-completed, but the dependent worktree is grown from the run base or from
+2.0.0 only ordered execution by deps: op_claim refused until the deps were
+completed, but the dependent worktree was grown from the run base or from
 the task's own checkpoint (engine._prepare_workspace), so the accepted
-results of the parents are not in it.
+results of the parents were not in it.
 
-These tests describe REQUIRED behavior that is not implemented yet. They
-are EXPECTED TO FAIL until dependency inheritance lands, each on an
-assertion about the missing behavior, and they must pass unchanged once
-it is implemented.
+These tests were written before dependency inheritance landed and kept
+their shape when it did; they now guard it, and a failure is a
+regression.
 
 Public surface named by this spec:
 
@@ -211,9 +210,9 @@ def test_independent_tasks_stay_isolated(git_project):
     """v2.1 spec 3.3, dep-inherit AC-001: "independent tasks remain
     isolated": a task without deps does NOT see other tasks' files.
 
-    Inheritance is keyed by deps only. The file checks below already hold
-    in engine 2.0.0 and guard the implementation; what is missing is the
-    explicit record: the dependency base of such a task is empty.
+    Inheritance is keyed by deps only. The file checks below also held
+    in engine 2.0.0; the explicit record is the part this test guards:
+    the dependency base of such a task is empty.
     """
     created = init_team(git_project, [task("a"), task("b"), task("x")])
     lead = created["lead_token"]

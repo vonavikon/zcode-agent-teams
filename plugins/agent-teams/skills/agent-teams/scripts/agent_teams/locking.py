@@ -172,8 +172,6 @@ def holder_alive(holder: dict | None) -> bool | None:
 class StateLock:
     """Exclusive lock over one team's state, as a context manager."""
 
-    LOCK_RELPATH = LOCK_RELPATH
-
     def __init__(self, team_dir: Path, owner: str, operation: str = "",
                  timeout_s: float | None = None):
         if fcntl is None and msvcrt is None:

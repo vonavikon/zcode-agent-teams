@@ -64,7 +64,7 @@ body {
 input { caret-color: var(--accent); }
 .feed, .timeline-wrap, .sheet-body, .result-text { scrollbar-width: thin; scrollbar-color: var(--gray) transparent; }
 button { font: inherit; color: inherit; }
-h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
+h2, h3 { margin: 0; letter-spacing: -0.02em; }
 h2 { font-size: 17px; font-weight: 600; }
 .muted { color: var(--text-2); }
 .small { font-size: 13px; }
@@ -242,9 +242,6 @@ main { max-width: 1180px; margin: 28px auto 0; display: grid; gap: 20px; }
 .stage .s { font-size: 12.5px; color: var(--text-2); overflow-wrap: anywhere; margin-top: 2px; }
 .stage .s > div + div { margin-top: 1px; }
 .stage .who { font-size: 12.5px; color: var(--text-2); text-align: right; overflow-wrap: anywhere; }
-/* A technical block is a full-width row of its own. Left to auto-placement
-   it lands in the 26px icon column and stretches for thousands of pixels. */
-.stage > .tech { grid-column: 2 / -1; }
 .stage .files { grid-column: 2 / -1; font-size: 12.5px; color: var(--text-2); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; margin-top: 4px; }
 .now-card .files { grid-column: 1 / -1; display: flex; gap: 6px; flex-wrap: wrap; font-size: 12.5px; min-width: 0; }
 /* A file name breaks inside itself only when it cannot fit a line of its
@@ -350,9 +347,13 @@ main { max-width: 1180px; margin: 28px auto 0; display: grid; gap: 20px; }
    be long: without a ceiling the row ran off a phone screen (seen on
    a live team) and the whole page scrolled sideways. */
 .feed-tools select { max-width: 100%; min-width: 0; }
-/* The language switch in the header is a field of the same family. */
-.topbar select.lang { font: inherit; font-size: 13px; color: var(--text); background: var(--surface-2); border: 1px solid var(--hairline); border-radius: 999px; padding: 6px 12px; min-width: 0;
+/* The fields of the page are of one family (DESIGN.md, Inputs): the
+   language switch of the header, the search of the graph and of the
+   feed, and the two selects of the feed. Only the first had the rule,
+   and the other three were the plain controls of the browser. */
+.topbar select.lang, .graph-tools input, .feed-tools input, .feed-tools select { font: inherit; font-size: 13px; color: var(--text); background: var(--surface-2); border: 1px solid var(--hairline); border-radius: 999px; padding: 6px 12px; min-width: 0;
   transition: border-color var(--t) var(--ease); }
+.graph-tools input, .feed-tools input { -webkit-appearance: none; appearance: none; }
 .graph-tools input { width: 160px; }
 .feed-tools input, .feed-tools select { flex: 1 1 150px; width: auto; }
 .graph-tools input:hover, .feed-tools input:hover, .feed-tools select:hover,
@@ -416,6 +417,7 @@ main { max-width: 1180px; margin: 28px auto 0; display: grid; gap: 20px; }
 .legend li.zero .swatch { opacity: 0.45; }
 .legend .swatch { flex: none; background: var(--gray); }
 .legend li .swatch { margin-top: 5px; }
+.legend .swatch.first { background: var(--green); }
 .legend .swatch.reworked { background: var(--yellow); }
 .legend .swatch.decision { background: var(--blue); }
 .legend .swatch.awaiting { background: var(--gray); }
@@ -530,12 +532,6 @@ h3 .count { color: var(--text-2); font-weight: 500; }
 .steps.big li { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--hairline); color: var(--text-3); font-size: 14px; }
 .steps.big li.on { color: var(--text); } .steps.big li.on svg.i { color: var(--green); }
 .steps.big small { display: block; font-size: 12.5px; color: var(--text-2); }
-.table-wrap { overflow-x: auto; }
-.table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.table th { text-align: left; font-weight: 600; font-size: 12px; color: var(--text-2); padding: 6px 10px; border-bottom: 1px solid var(--hairline); white-space: nowrap; }
-.table td { padding: 8px 10px; border-bottom: 1px solid var(--hairline); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.table tr:last-child td { border-bottom: 0; }
-.table tr.unfinished td { color: var(--text-3); }
 
 /* Loading: quiet bars where the first answer draws its lists. They appear
    only when the answer takes longer than a blink, and the first picture
@@ -576,7 +572,7 @@ body:has(.conn.lost) .skeleton { display: none; }
      columns cannot hold a sentence at this width. */
   .stage { grid-template-columns: 26px minmax(0, 1fr); }
   .stage .who { grid-column: 2; text-align: left; }
-  .stage .files, .stage > .tech { grid-column: 2; }
+  .stage .files { grid-column: 2; }
   .attention-item { padding: 14px; }
   .sheet { width: calc(100% - 16px); max-height: 92vh; }
   .sheet-body { max-height: calc(92vh - 72px); }

@@ -4,13 +4,13 @@ Token usage comes from wherever the runtime actually provides it: the
 manual `tokens` command, or the `<usage>` block of a subagent completion
 notification parsed by :func:`parse_notification`. Fields the source does
 not provide stay None; the engine never invents numbers. Cost is computed
-from a small price table and always carries a quality flag: actual,
-estimated or unknown.
+from a small price table and always carries a quality flag:
+estimated or unknown (every price comes from the table built into the
+engine, so no cost is ever actual).
 """
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 from datetime import datetime
 
 from .storage import Store, now_iso
@@ -125,8 +125,7 @@ def compute_cost(record: dict) -> tuple[float | None, str]:
     price = price_per_1m(model)
     if price is None:
         return None, "unknown"
-    if record.get("input_tokens") is not None \
-            and record.get("output_tokens") is not None:
+    if has_split:
         cost = (record["input_tokens"] * price["input"]
                 + record["output_tokens"] * price["output"]
                 + (record.get("cache_read_tokens") or 0) * price["cache_read"]) / 1_000_000
@@ -197,8 +196,6 @@ def collect_metrics(store: Store, team: str, run_id: str | None = None) -> dict:
     submissions_all = []
     for t in tasks:
         submissions_all.extend(store.list_submissions(team, t["id"]))
-    attempts_counts = [len(store.list_attempts(team, t["id"]))
-                       for t in tasks]
     first_submit_lags, fix_times = [], []
     for t in tasks:
         task_subs = store.list_submissions(team, t["id"])
@@ -227,8 +224,15 @@ def collect_metrics(store: Store, team: str, run_id: str | None = None) -> dict:
         for t in tasks)
     overrides = sum(1 for sub in submissions_all
                     if sub.get("verification_status") == "overridden")
-    agent_timeouts = eventlog_count(store, team, "agent_timeout")
-    recovered = sum(1 for t in tasks if t["restarts"] > 0)
+    from . import events as eventlog
+
+    # One loss is one timeout. The journal also keeps a note that says
+    # where the files of the attempt were put, as a second event of the
+    # same type: the board leaves it out of its count, and so does this.
+    agent_timeouts = sum(
+        1 for row in eventlog.list_events(store.conn, team,
+                                        event_type="agent_timeout")
+        if not (row.get("metadata") or {}).get("quarantine"))
     blocked_by_limit = eventlog_count(store, team, "task_blocked")
     quarantined = sum(1 for t in tasks
                       if t.get("metadata", {}).get("quarantine_dir"))
@@ -266,10 +270,11 @@ def collect_metrics(store: Store, team: str, run_id: str | None = None) -> dict:
         if durations else None,
         "speedup_estimate": round(sum(durations) / wall, 3)
         if wall and durations and wall > 0 else None,
-        # Source quality (hardening spec 6.2): durations come from recorded
-        # timestamps of real attempts, the comparison is arithmetic on
-        # them; simulated numbers are never presented as measurements.
-        "speedup_quality": "measured"
+        # The durations come from recorded timestamps of real attempts
+        # (hardening spec 6.2), but the sequential time is a sum nobody
+        # ran: the speedup is an estimate, and the label says so. It said
+        # "measured", and a reader took the speedup for a measurement.
+        "speedup_quality": "estimated"
         if wall is not None and durations else "unknown",
         "execution_attempts": sum(t["attempt"] for t in tasks),
         "submissions": len(submissions_all),

@@ -1,18 +1,19 @@
-# RED spec for Milestone 1 "Engine Integrity" (team m1, task split-base).
+# Spec tests for Milestone 1 "Engine Integrity" (team m1, task split-base).
 #
 # These tests describe the REQUIRED behavior of v2.1 spec 3.2 (trusted base
-# vs draft checkpoint). The engine does not implement it yet, so this module
-# is expected to FAIL until it does. A failure here is the specification
-# doing its job: do not bend the tests to match the current engine.
+# vs draft checkpoint). They were written before the engine had it and kept
+# their shape when it landed: the engine implements it now. A failure here
+# is a regression of the engine, not the specification doing its job: do
+# not bend the tests to match the current engine.
 """Trusted base vs draft checkpoint: a failed attempt never becomes trusted.
 
-v2.1 spec 3.2. The defect: ``op_claim`` takes the checkpoint for the next
-execution attempt from the latest submission whose verification status is
-``passed`` OR ``failed``. The failed version then becomes the base of the
-new attempt's worktree and of its diff against ``files_write``, although
-v2.0 SPEC.md (section 7) promises that "nothing from an old attempt is ever
-trusted as the next attempt's starting point beyond the last verified
-submission SHA".
+v2.1 spec 3.2. The defect they were written against: ``op_claim`` took the
+checkpoint for the next execution attempt from the latest submission whose
+verification status is ``passed`` OR ``failed``. The failed version then
+became the base of the new attempt's worktree and of its diff against
+``files_write``, although v2.0 SPEC.md (section 7) promises that "nothing
+from an old attempt is ever trusted as the next attempt's starting point
+beyond the last verified submission SHA".
 
 Required behavior, in short:
 

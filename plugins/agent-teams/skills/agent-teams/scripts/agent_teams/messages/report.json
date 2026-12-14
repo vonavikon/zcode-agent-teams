@@ -65,10 +65,6 @@
     "en": "an estimate from the price table",
     "ru": "оценка по таблице цен"
   },
-  "report.price.stored": {
-    "en": "the price of the moment of the work",
-    "ru": "цена на момент работы"
-  },
   "report.price.unknown": {
     "en": "unknown",
     "ru": "неизвестно"
@@ -122,15 +118,15 @@
   },
   "report.checkpoint.started": {
     "en": "started",
-    "ru": "Начата"
+    "ru": "начата"
   },
   "report.checkpoint.submitted": {
     "en": "handed over for a check",
-    "ru": "Передана на проверку"
+    "ru": "передана на проверку"
   },
   "report.checkpoint.accepted": {
     "en": "accepted",
-    "ru": "Принята"
+    "ru": "принята"
   },
   "report.checkpoint.none": {
     "en": "not started yet",
@@ -217,8 +213,15 @@
     "ru": "Этапов в плане: {total}. Завершено: {done}, выполняется: {active}, требует внимания: {attention}."
   },
   "report.result.stopped": {
-    "en": "The lead stopped the team: of {total} stages {done} were accepted and {cancelled} cancelled. What was accepted before the stop is what went into the result.",
-    "ru": "Руководитель команды остановил её: из {total} этапов принято {done}, снято {cancelled}. В результат вошло то, что приняли до остановки."
+    "en": {
+      "one": "The lead stopped the team: of {total} stage {done} accepted and {cancelled} cancelled. What was accepted before the stop is what went into the result.",
+      "other": "The lead stopped the team: of {total} stages {done} accepted and {cancelled} cancelled. What was accepted before the stop is what went into the result."
+    },
+    "ru": {
+      "one": "Руководитель команды остановил её: из {total} этапа принято {done}, снято {cancelled}. В результат вошло то, что приняли до остановки.",
+      "few": "Руководитель команды остановил её: из {total} этапов принято {done}, снято {cancelled}. В результат вошло то, что приняли до остановки.",
+      "other": "Руководитель команды остановил её: из {total} этапов принято {done}, снято {cancelled}. В результат вошло то, что приняли до остановки."
+    }
   },
   "report.result.made_by": {
     "en": "What the team prepared",
@@ -241,8 +244,15 @@
     "ru": "Принятых этапов пока нет."
   },
   "report.done.count": {
-    "en": "Done {done} of {total} stages.",
-    "ru": "Завершено {done} из {total} этапов."
+    "en": {
+      "one": "Done {done} of {total} stage.",
+      "other": "Done {done} of {total} stages."
+    },
+    "ru": {
+      "one": "Завершено {done} из {total} этапа.",
+      "few": "Завершено {done} из {total} этапов.",
+      "other": "Завершено {done} из {total} этапов."
+    }
   },
   "report.not_done.count": {
     "en": "Stages not accepted: {n}.",
@@ -379,17 +389,6 @@
     "en": "The checks in their order",
     "ru": "Проверки по порядку"
   },
-  "report.quality.in_order_aria": {
-    "en": {
-      "one": "The checks in their order: {n} check",
-      "other": "The checks in their order: {n} checks"
-    },
-    "ru": {
-      "one": "Проверки по порядку: {n} проверка",
-      "few": "Проверки по порядку: {n} проверки",
-      "other": "Проверки по порядку: {n} проверок"
-    }
-  },
   "report.quality.mark_title": {
     "en": {
       "one": "{when} · {task}, attempt {n}: passed",
@@ -423,10 +422,6 @@
   "report.quality.no_remark": {
     "en": "no remark was recorded",
     "ru": "замечаний не записано"
-  },
-  "report.quality.shown_newest": {
-    "en": "The newest {shown} of {total} are shown.",
-    "ru": "Показаны последние {shown} из {total}."
   },
   "report.quality.still_waiting": {
     "en": "Still waiting for a check",
@@ -643,10 +638,6 @@
   "report.tech.stages": {
     "en": "Stages",
     "ru": "Этапы"
-  },
-  "report.tech.stages_none": {
-    "en": "There are no stages in the plan yet.",
-    "ru": "В плане пока нет задач."
   },
   "report.tech.stage_id": {
     "en": "Identifier",

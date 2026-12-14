@@ -720,7 +720,7 @@ class TestComparingTeams:
         view = snapshot(tmp_path, trio)["benchmark"]
         assert view["name"] == "billing"
         assert view["statement"].startswith(
-            "Команда из 3 специалистов выполнила набор задач")
+            "Команда из 3 исполнителей выполнила набор задач")
         assert "чем команда из 1 исполнителя" in view["statement"]
         assert "затраты не сравнить" in view["statement"]      # no usage was recorded at all
         assert [r["executors"] for r in view["rows"]] == [1, 3]
@@ -944,3 +944,20 @@ def test_the_page_shows_an_english_team_without_one_russian_letter(tmp_path):
         assert not re.search("[\u0400-\u04ff]", sheets[part]["body"]), part
     assert sheets["task"]["title"] == "Collect the report"
     assert 'class="tech hidden"' in sheets["task"]["body"]
+
+
+def test_a_stop_is_read_from_the_record_of_the_run_too(tmp_path):
+    """The stop is kept on the record of the run and in the journal. The
+    board used to read the record after it had cut it down to the pause,
+    so only the journal could say that the team was stopped."""
+    (tmp_path / "out").mkdir()
+    spec = tmp_path / "spec.json"
+    spec.write_text(json.dumps({"tasks": [
+        {"id": "s1", "title": "Отчёт", "assignee": "w1", "files_write": ["out/s1.md"],
+         "acceptance": ["готово"], "deps": []}]}), encoding="utf-8")
+    lead = engine.op_init(tmp_path, "t", spec)["lead_token"]
+    engine.op_abort(tmp_path, "t", lead)
+    assert snapshot(tmp_path, "t")["run"]["stopped"] is True
+    with sqlite3.connect(tmp_path / ".agent-teams" / "t" / "state.db") as conn:
+        conn.execute("DELETE FROM events WHERE event_type = 'team_aborted'")
+    assert snapshot(tmp_path, "t")["run"]["stopped"] is True

@@ -15,8 +15,6 @@ from __future__ import annotations
 from . import i18n
 from .observability import cost_of, price_per_1m
 
-MACHINE_TYPES = ("test", "file_check", "security_check")
-
 # How much of a long history travels with one snapshot (v2.1 spec 21):
 # the newest, and a count of the rest.
 CHECK_MARK_LIMIT = 300
@@ -146,8 +144,9 @@ def quality_view(tasks: list[dict], attempts: list[dict],
     elif len(first_time) == total:
         story = i18n.t("analytics.quality.story.all_first", n=total)
     else:
+        # The verb agrees with the number that passed, not with the total.
         story = i18n.t("analytics.quality.story.some_first",
-                       first=len(first_time), total=total)
+                       n=len(first_time), first=len(first_time), total=total)
         if reworked:
             story += i18n.t("analytics.quality.story.reworked", n=len(reworked))
     if handed and by_decision:
@@ -305,9 +304,10 @@ def recovery_view(tasks: list[dict], events_by_task: dict[str, list[dict]],
 
     Read from the journal only. A problem is not hidden because it
     repeated, and a recovery that did not work is not shown as one that
-    did: the outcome is the state of the task now. ``budget`` is the
-    team's view against its budget: a spent budget is a problem too, the
-    one the engine answers every new start with.
+    did: the outcome is what followed at once, else the state of the
+    task now. ``budget`` is the team's view against its budget: a spent
+    budget is a problem too, the one the engine answers every new start
+    with.
     """
     by_id = {t["id"]: t for t in tasks}
     incidents: list[dict] = []
@@ -425,8 +425,7 @@ def recovery_view(tasks: list[dict], events_by_task: dict[str, list[dict]],
         what = i18n.t("analytics.recovery.story.and").join(parts)
         story = i18n.t("analytics.recovery.story.open", total=len(incidents), what=what)
     else:
-        story = (i18n.t("analytics.recovery.story.resolved", total=len(incidents))
-                 if resolved else i18n.t("analytics.recovery.story.count", total=len(incidents)))
+        story = i18n.t("analytics.recovery.story.resolved", total=len(incidents))
     return {
         # The counts are over every incident; the list is the newest.
         "shown": len(incidents) if limit is None else min(len(incidents), limit),
@@ -461,8 +460,6 @@ def integration_view(tasks: list[dict], run: dict | None, events: list[dict], *,
     accepted = [t for t in live if t["status"] == "completed"]
     status = (run or {}).get("status", "active")
     stopped = stopped or status == "aborted"
-    # A clash between results, as the view model words it (a write
-    # outside the allowed zone has the same event type and other words).
     # A clash between results, as the view model words it. The event of a
     # write outside the allowed zone has the same type and other words,
     # so the one wanted here is the one titled as a clash of results.
@@ -474,8 +471,6 @@ def integration_view(tasks: list[dict], run: dict | None, events: list[dict], *,
         integrated = applied = True
     elif status == "apply_pending":
         integrated, applied = True, False
-    elif status == "integration_failed":
-        integrated = applied = False
     else:
         integrated = applied = False
     if not live and stopped:
@@ -501,7 +496,7 @@ def integration_view(tasks: list[dict], run: dict | None, events: list[dict], *,
             # Every stage that remained was accepted, the others were
             # cancelled with the stop: said so, not "all are accepted".
             story = i18n.t("analytics.integration.story.stopped",
-                           accepted=len(accepted), total=len(tasks))
+                           accepted=len(accepted), total=len(tasks), n=len(tasks))
         else:
             story = i18n.t("analytics.integration.story.collecting_all")
     else:
@@ -569,8 +564,10 @@ def benchmark_compare(name: str, teams: list[dict], this_team: str) -> dict:
     speed = (i18n.t("analytics.benchmark.speed.same") if abs(faster) < 0.02 else
              i18n.t("analytics.benchmark.speed.faster" if faster > 0
                     else "analytics.benchmark.speed.slower", share=share))
+    # Both counts are said with the plural form they take ("1 executor").
     executors = i18n.t("analytics.benchmark.executors", n=one["executors"])
-    sentence = i18n.t("analytics.benchmark.statement", mine=mine["executors"],
+    sentence = i18n.t("analytics.benchmark.statement",
+                      mine=i18n.t("analytics.benchmark.executors", n=mine["executors"]),
                       speed=speed, executors=executors)
     if mine.get("cost_complete") and one.get("cost_complete") and one.get("spent_usd"):
         change = mine["spent_usd"] / one["spent_usd"] - 1

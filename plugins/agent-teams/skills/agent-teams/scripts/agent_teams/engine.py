@@ -1,4 +1,4 @@
-"""Engine operations: one function per CLI command, v0.3 (spec stage 1).
+"""Engine operations: one function per CLI command.
 
 Every mutation runs under the team's StateLock and one Store transaction,
 goes through the state machine, appends hash-chained events and afterwards
@@ -37,10 +37,6 @@ from .locking import StateLock
 from .storage import Store, now_iso, open_store
 
 import agent_teams.workspaces as _ws
-
-
-def workspaces_ref():
-    return _ws
 
 from .validation import (NAME_RE, normalize_acceptance, topological_order,
                          validate_team_spec)
@@ -117,7 +113,7 @@ def _mailbox(store: Store, team_id: str, run_id: str, to_agent: str,
         "kind": kind, "text": text, "created_at": now_iso(), "read_at": None})
 
 
-def _recorded(store: Store, team_id: str, rows: list[dict]) -> None:
+def _recorded(store: Store, rows: list[dict]) -> None:
     """Append the JSONL mirror for events recorded in this transaction."""
     for row in rows:
         if row.get("event_type") in ("run_started",):
@@ -136,7 +132,9 @@ def _refresh_mirrors(store: Store, team_id: str) -> None:
             "id": t["id"], "title": t["title"], "assignee": t["assignee"],
             "lens": t["lens"], "files_read": t["files_read"],
             "files_write": t["files_write"],
-            "acceptance": [c.get("description", "") if isinstance(c, str) else c
+            # A criterion is an object in the engine and a line of text
+            # for the tools of v0.2, which read this mirror.
+            "acceptance": [c if isinstance(c, str) else c.get("description", "")
                            for c in t["acceptance"]],
             "deps": t["deps"],
             "status": t["status"],
@@ -215,9 +213,9 @@ def op_init(root: Path, team: str, tasks_path: Path, *,
         result_warnings = []
 
     run_base = None
-    if workspaces_ref().is_git_project(root):
-        run_base = workspaces_ref()._git(["rev-parse", "HEAD"],
-                                         root).stdout.strip()
+    if workspaces.is_git_project(root):
+        run_base = workspaces._git(["rev-parse", "HEAD"],
+                                   root).stdout.strip()
 
     d.mkdir(parents=True)
     with open_store(d) as store:
@@ -255,7 +253,7 @@ def op_init(root: Path, team: str, tasks_path: Path, *,
                     store.conn, event_type="task_created", team_id=team,
                     run_id=run["id"], task_id=raw["id"], actor_id="lead",
                     metadata={"assignee": raw["assignee"]}))
-            _recorded(store, team, recorded)
+            _recorded(store, recorded)
         _refresh_mirrors(store, team)
     return {"team": team, "tasks": len(spec["tasks"]), "dir": str(d),
             "lead_token": lead_token, "run_base": run_base,
@@ -428,6 +426,12 @@ def op_claim(root: Path, team: str, task_id: str, by: str) -> dict:
                     f"is not resumed; task {task_id} cannot be claimed. To go "
                     "on with the work the team is built again",
                     detail={"code": "TEAM_STOPPED"})
+            if task["status"] == "cancelled":
+                # The same words submit and a pulse give. A bare sentence
+                # of the state machine sends an executor looking for a
+                # way around; this one tells it what was decided.
+                raise StateRejected(_cancelled_text(store, team, [task_id]),
+                                    detail=_cancelled_detail([task_id]))
             statemachine.assert_transition(
                 task["status"], statemachine.TaskStatus.IN_PROGRESS,
                 task_id=task_id)
@@ -490,7 +494,7 @@ def op_claim(root: Path, team: str, task_id: str, by: str) -> dict:
                     store.conn, event_type="agent_started", team_id=team,
                     run_id=run["id"], task_id=task_id,
                     actor_id=by, metadata={"attempt": task["attempt"] + 1}))
-                _recorded(store, team, recorded)
+                _recorded(store, recorded)
                 _refresh_mirrors(store, team)
             result = {"task": task_id, "owner": by,
                       "execution_token": token,
@@ -635,7 +639,7 @@ def _dependency_conflict(store: Store, team: str, task: dict,
             run_id=_current_run(store, team)["id"], task_id=task["id"],
             actor_id=by, metadata={"kind": "dependency_conflict",
                                    "files": files, "between": between})
-        _recorded(store, team, [_last_event(store, team)])
+        _recorded(store, [_last_event(store, team)])
     return rejected
 
 
@@ -864,7 +868,7 @@ def _submit(store: Store, d: Path, team: str, task: dict, *, actor: str,
                 metadata={"violations": submission["violations"]}))
         store.update_agent(team, task["owner"], status="waiting_verification",
                            current_task=task_id)
-        _recorded(store, team, recorded)
+        _recorded(store, recorded)
         _refresh_mirrors(store, team)
     result = {"task": task_id, "status": "awaiting_verification",
               "by": actor}
@@ -1059,13 +1063,16 @@ def op_verify(root: Path, team: str, task_id: str, verdict: str,
                 # as failed machine checks.
                 report["machine"] = criteria_report
                 report.setdefault("forced_failures", forced)
+                if override:
+                    # The reason of the lead travels with the report. The
+                    # journal has it too; a reader of the submission or of
+                    # the check should not have to look there for it.
+                    report["override_reason"] = override_reason
 
                 if verdict == "pass" and submission is not None:
                     store.update_submission(
                         submission["id"], verification_status="passed",
-                        verifier=by,
-                        report=report or {"override_reason": override_reason}
-                        if override else (report or {}),
+                        verifier=by, report=report,
                         evidence_status=evidence_status,
                         evidence_notes=evidence_notes)
                 if override and submission is not None:
@@ -1167,7 +1174,7 @@ def op_verify(root: Path, team: str, task_id: str, verdict: str,
                                  f"{failures}): {feedback}")
                         outcome = {"task": task_id, "status": "in_progress",
                                    "failed_rounds": failures}
-                _recorded(store, team, recorded)
+                _recorded(store, recorded)
                 _refresh_mirrors(store, team)
         return outcome
     finally:
@@ -1207,7 +1214,7 @@ def op_release(root: Path, team: str, task_id: str, lead_token: str,
                 # history stays in verification_attempts and the event log.
                 store.update_task(team, task_id, execution_retries=retries,
                                   verification_failures=0)
-                _recorded(store, team, recorded)
+                _recorded(store, recorded)
                 _refresh_mirrors(store, team)
             return {"task": task_id, "status": "pending",
                     "execution_retries": retries}
@@ -1284,7 +1291,7 @@ def op_cancel(root: Path, team: str, task_id: str, lead_token: str,
                     raise NotFoundError(f"task not found: {task_id}")
                 recorded: list[dict] = []
                 in_work = _close_task(store, team, task, reason, recorded)
-                _recorded(store, team, recorded)
+                _recorded(store, recorded)
                 _refresh_mirrors(store, team)
             fenced = _fence_attempt(store, d, team, task) if in_work else None
             return {"task": task_id, "status": "cancelled", "fenced": in_work,
@@ -1345,7 +1352,7 @@ def op_abort(root: Path, team: str, lead_token: str, reason: str = "") -> dict:
                     run_id=run["id"], actor_id="lead",
                     metadata={"reason": reason.strip(), "cancelled": cancelled})
                 recorded.append(_last_event(store, team))
-                _recorded(store, team, recorded)
+                _recorded(store, recorded)
                 _refresh_mirrors(store, team)
             quarantined = {}
             for task in fenced:
@@ -1401,7 +1408,7 @@ def op_pause(root: Path, team: str, lead_token: str, reason: str = "") -> dict:
                     store.conn, event_type="run_paused", team_id=team,
                     run_id=run["id"], actor_id="lead",
                     metadata={"reason": reason or "paused by the lead"})
-                _recorded(store, team, [_last_event(store, team)])
+                _recorded(store, [_last_event(store, team)])
                 _refresh_mirrors(store, team)
             return {"team": team, "paused": True, "already": False,
                     "paused_at": paused_at}
@@ -1427,7 +1434,7 @@ def op_resume(root: Path, team: str, lead_token: str) -> dict:
                     store.conn, event_type="run_resumed", team_id=team,
                     run_id=run["id"], actor_id="lead",
                     metadata={"paused_at": paused_at})
-                _recorded(store, team, [_last_event(store, team)])
+                _recorded(store, [_last_event(store, team)])
                 _refresh_mirrors(store, team)
             return {"team": team, "paused": False, "already": False,
                     "paused_at": paused_at}
@@ -1535,6 +1542,7 @@ def op_recover(root: Path, team: str, lead_token: str,
                             actor_id="recovery", initiator=statemachine.RECOVERY,
                             timestamp=now_iso(),
                             reason="agent restart limit reached after timeouts")
+                        _recorded(store, [_last_event(store, team)])
                         _mailbox(store, team, run_id, task["owner"], "recovery",
                                  task["id"], "round_limit",
                                  f"RESTART LIMIT on task {task['id']}: the "
@@ -1563,7 +1571,7 @@ def op_recover(root: Path, team: str, lead_token: str,
                         reason="executor lost, back to queue")
                     recorded.append(_last_event(store, team))
                     store.update_task(team, task["id"], restarts=restarts)
-                    _recorded(store, team, recorded)
+                    _recorded(store, recorded)
                     recovered.append({"task": task["id"], "action": "requeued",
                                       "reason": reason, "restarts": restarts,
                                       "quarantined": None})
@@ -1575,7 +1583,6 @@ def op_recover(root: Path, team: str, lead_token: str,
                 quarantined = None
                 task = store.get_task(team, entry["task"])
                 if task and task.get("workspace_path"):
-                    source = Path(task["workspace_path"])
                     attempt_no = task["attempt"]
                     quarantined = workspaces.quarantine_attempt(
                         d, entry["task"], attempt_no)
@@ -1595,10 +1602,12 @@ def op_recover(root: Path, team: str, lead_token: str,
                                 task_id=entry["task"], actor_id="recovery",
                                 metadata={"quarantine": str(quarantined),
                                           "attempt": attempt_no})
-                # Where the uncommitted work lies, for salvage. Seen on a
-                # live team: the answer said nothing, the files were found
-                # through the journal.
-                entry["quarantined"] = str(quarantined)
+                    # Where the uncommitted work lies, for salvage. Seen
+                    # on a live team: the answer said nothing, the files
+                    # were found through the journal. When nothing was
+                    # kept (no workspace, or its folder is gone), null.
+                    if quarantined is not None:
+                        entry["quarantined"] = str(quarantined)
             _refresh_mirrors(store, team)
             return {"recovered": recovered}
     finally:
@@ -1684,27 +1693,41 @@ def op_tokens(root: Path, team: str, task_id: str, add: int, by: str = "lead",
             if task is None:
                 raise NotFoundError(f"task not found: {task_id}")
             run = _current_run(store, team)
+            if add < 0:
+                # Usage is only ever added: a negative number would take
+                # spend back and open a budget that was spent.
+                raise UsageError("--add must not be negative: usage is only"
+                                 " added, never taken back")
             if add:
                 from .observability import compute_cost
 
                 # The cost is stored with the record, as for a notification:
                 # it is the price of the day the work was done.
                 cost, cost_quality = compute_cost({"model": model, "total_tokens": add})
-                store.add_usage({
+                recorded = store.add_usage({
                     "team_id": team, "run_id": run["id"] if run else "",
                     "task_id": task_id, "agent_id": by, "model": model,
                     "total_tokens": add, "cost_usd": cost,
                     "cost_quality": cost_quality, "source": source,
                     "dedup_key": dedup_key})
+                if recorded is None:
+                    # Recorded before under this key: its tokens are on the
+                    # task already, the way a notification sent twice is.
+                    # The answer says so, as `usage` does.
+                    return {"task": task_id, "tokens": task["tokens"],
+                            "recorded": False, "reason": "duplicate"}
                 store.update_task(team, task_id, tokens=task["tokens"] + add)
                 eventlog.append_event(
                     store.conn, event_type="token_usage_recorded", team_id=team,
                     run_id=run["id"] if run else "", task_id=task_id,
                     actor_id=by, metadata={"add": add,
                                            "total": task["tokens"] + add})
-                _recorded(store, team, [_last_event(store, team)])
+                _recorded(store, [_last_event(store, team)])
                 _refresh_mirrors(store, team)
-            return {"task": task_id, "tokens": task["tokens"] + (add or 0)}
+            # Zero is accepted and adds nothing: no record, no line in
+            # the journal, and the answer says that nothing was recorded.
+            return {"task": task_id, "tokens": task["tokens"] + (add or 0),
+                    "recorded": bool(add)}
     finally:
         store.close()
 
@@ -1722,7 +1745,7 @@ def op_message(root: Path, team: str, to: str, by: str, text: str) -> dict:
             eventlog.append_event(store.conn, event_type="message_sent",
                                   team_id=team, run_id=run["id"] if run else "",
                                   actor_id=by, metadata={"to": to})
-            _recorded(store, team, [_last_event(store, team)])
+            _recorded(store, [_last_event(store, team)])
             _refresh_mirrors(store, team)
             return {"id": row["id"], "to": to, "from": by}
     finally:
@@ -1749,7 +1772,7 @@ def op_read(root: Path, team: str, agent: str) -> list[dict]:
 
 
 def _integration_order(store: Store, team: str) -> list[dict]:
-    """Accepted tasks in topological order of their dependencies."""
+    """Every task in topological order of its dependencies."""
     from .validation import topological_order
 
     tasks = store.list_tasks(team)
@@ -1791,10 +1814,8 @@ def op_integrate(root: Path, team: str, lead_token: str,
                         store.conn, event_type="team_completed", team_id=team,
                         run_id=run_id, actor_id="lead",
                         metadata={"mode": "shared"})]
-                    _recorded(store, team, recorded)
+                    _recorded(store, recorded)
                 result = {"ok": True, "mode": "shared", "applied": False}
-                if apply:
-                    result["applied"] = False
                 return result
 
             project_root = Path(team_row["project_root"])
@@ -1806,13 +1827,9 @@ def op_integrate(root: Path, team: str, lead_token: str,
             shas = [{"task": t["id"], "sha": t["accepted_commit_sha"]}
                     for t in ordered if t.get("accepted_commit_sha")]
             for entry in shas:
-                ref = workspaces.submission_ref(team, entry["task"], "*")
-                # The ref itself is not needed for the merge (the SHA is
-                # pinned), but the commit must still exist.
-                probe = subprocess.run(
-                    ["git", "cat-file", "-e", entry["sha"] + "^{commit}"],
-                    cwd=str(project_root), capture_output=True, text=True)
-                if probe.returncode != 0:
+                # The merge takes the SHA alone (it is pinned), but the
+                # commit must still exist.
+                if not _commit_exists(project_root, entry["sha"]):
                     raise StateRejected(
                         f"accepted commit {entry['sha'][:12]} of task "
                         f"{entry['task']} is missing from the repository "
@@ -1831,14 +1848,13 @@ def op_integrate(root: Path, team: str, lead_token: str,
                         team_id=team, run_id=run_id, actor_id="lead",
                         metadata={"conflicts": result["conflicts"],
                                   "check": result["check"]})]
-                    _recorded(store, team, recorded)
+                    _recorded(store, recorded)
                     store.update_run(run_id, status="integration_failed")
-                quality.cleanup_integration(project_root, d, team,
-                                            keep_branch=False)
+                quality.cleanup_integration(project_root, d, team)
                 return {"ok": False, "mode": "worktree", **result,
                         "applied": False}
             integration_sha = workspaces.head_sha(Path(result["workspace"]))
-            integration_base = quality.integration_base_of(project_root, team)
+            integration_base = result["base"]
             with store.transaction():
                 recorded = [eventlog.append_event(
                     store.conn, event_type="workspace_integrated",
@@ -1849,13 +1865,11 @@ def op_integrate(root: Path, team: str, lead_token: str,
                                  integration_base_commit=integration_base,
                                  integration_commit_sha=integration_sha,
                                  finished_at=None)
-                _recorded(store, team, recorded)
+                _recorded(store, recorded)
                 _refresh_mirrors(store, team)
             if apply:
-                applied = _apply_locked(store, d, team_row, lead_token,
-                                         team=team)
+                applied = _apply_locked(store, team_row, lead_token)
                 result["applied"] = applied.get("applied", False)
-                result["apply_error"] = applied.get("error")
             else:
                 result["applied"] = False
             return {"ok": True, "mode": "worktree",
@@ -1872,13 +1886,12 @@ def op_apply(root: Path, team: str, lead_token: str) -> dict:
     store, d, team_row = _open_team(root, team)
     try:
         with StateLock(d, "apply:lead"):
-            return _apply_locked(store, d, team_row, lead_token)
+            return _apply_locked(store, team_row, lead_token)
     finally:
         store.close()
 
 
-def _apply_locked(store: Store, d: Path, team_row: dict,
-                  lead_token: str, team: str | None = None) -> dict:
+def _apply_locked(store: Store, team_row: dict, lead_token: str) -> dict:
     """Apply core; the caller holds the state lock (hardening spec 5.3).
 
     Fast-forward only: if the project moved or the worktree is dirty, the
@@ -1889,11 +1902,10 @@ def _apply_locked(store: Store, d: Path, team_row: dict,
 
     from . import workspaces
 
-    team = team or team_row["id"]
+    team = team_row["id"]
     _require_lead(team_row, lead_token)
     run = _current_run(store, team)
-    if not run or run["status"] not in ("apply_pending",
-                                        "integration_validated"):
+    if not run or run["status"] != "apply_pending":
         raise StateRejected(
             f"nothing to apply: run status is "
             f"{run['status'] if run else 'none'}; run integrate first")
@@ -1932,7 +1944,7 @@ def _apply_locked(store: Store, d: Path, team_row: dict,
         recorded.append(eventlog.append_event(
             store.conn, event_type="team_completed", team_id=team_row["id"],
             run_id=run_id, actor_id="lead", metadata={"applied": True}))
-        _recorded(store, team, recorded)
+        _recorded(store, recorded)
         _refresh_mirrors(store, team_row["id"])
     return {"applied": True, "run": "finished"}
 

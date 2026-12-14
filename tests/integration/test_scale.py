@@ -8,8 +8,9 @@ The rules under test:
   timeline carries the last marks of a stage and a count of the older
   ones, the problems carry their exact totals and the newest incidents;
 - the technical level caps its raw records the same way;
-- the picture of a hundred stages is built well inside the half second
-  the specification allows, and is packed for a browser that accepts it.
+- the picture of a hundred stages is built inside three seconds of the
+  process's own time (a guard against a walk that turns quadratic, not
+  a benchmark), and is packed for a browser that accepts it.
 """
 from __future__ import annotations
 

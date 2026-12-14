@@ -4,12 +4,18 @@ This document is the single source of truth for the engine's behavior.
 README files describe the product, SKILL.md the lead's playbook, docs/
 the mechanism details; when they disagree with this file, this file wins.
 
+Comments in the code and the documents under `docs/` cite two working
+specifications that are not published: the hardening spec and the v2.1
+spec. Their section numbers are not the numbers of this document. Where
+a comment and this document disagree, this document is right and the
+comment is stale.
+
 ## Versioning
 
 | Artifact | Where | Current |
 |---|---|---|
-| Plugin | plugin.json, marketplace.json | 2.1.0a8 |
-| Engine | agent_teams/version.py ENGINE_VERSION | 2.1.0a8 |
+| Plugin | plugin.json, marketplace.json | 2.1.0a9 |
+| Engine | agent_teams/version.py ENGINE_VERSION | 2.1.0a9 |
 | Task specification format | agent_teams/version.py SPEC_VERSION | 1.1 |
 | SQLite schema | storage.SCHEMA_VERSION (PRAGMA user_version) | 4 |
 | Verification report | verification.REPORT_SCHEMA_VERSION | 1.0 |
@@ -35,8 +41,11 @@ observability (usage, cost, metrics), report (the document for a
 manager), onboarding (a brief in plain words), langfuse (export),
 viewmodel (the reader's words), analytics (what the numbers mean:
 quality, budget, problems, integration, the comparison of teams),
-dashboard_data + dashboard_server and dashboard/ (the read-only board,
-section 16). The v0.2 single-file
+planview (the plan as a graph and the timeline), events (the journal
+and its hash chain), config (the limits of a team), i18n (the words in
+two languages), errors (the codes the command line exits with),
+version, dashboard_data + dashboard_server and dashboard/ (the
+read-only board, section 16). The v0.2 single-file
 engine remains as team_v02.py for legacy teams.
 
 Team directory `.agent-teams/<team>/`: state.db (SQLite, WAL), locks/
@@ -71,6 +80,12 @@ rules (no absolute/traversal/reserved paths, symlink escape detection),
 write overlaps (error unless ordered by deps or explicitly allowed with
 a reason).
 
+A task without an id is refused like one with a bad id
+(E_TASK_ID_INVALID), and `deps` that is not a list is an error of
+the field (E_TASK_FIELD_TYPE): neither ends in a traceback (since
+2.1.0a9). A tasks file that cannot be read, or is not JSON, is
+refused in words by `init --tasks` and `plan --tasks` (since
+2.1.0a9).
 ## 5. State machine
 
 Task statuses: pending, in_progress, awaiting_verification, completed,
@@ -99,6 +114,9 @@ A stopped team whose accepted results were then merged and applied is
 `finished`, and the board, the report and the comparison say that it
 was stopped and that part of its plan was cancelled.
 
+A claim of a cancelled task is refused with the sentence a submit and
+a pulse get (`TASK_CANCELLED`), not with the bare sentence of the
+state machine (since 2.1.0a9).
 ## 6. Execution lifecycle
 
 init validates, records the run base commit (HEAD of the git project),
@@ -146,9 +164,10 @@ reason stops; one that reads "not allowed" looks for a way around.
 One worktree and branch per execution attempt under
 tasks/<task>/attempts/<n>/. The actual diff of a submission is compared
 against files_write; violations fail the gate. Fenced attempts move to
-quarantine/ and stay inspectable for manual salvage; nothing from an
-old attempt is ever trusted as the next attempt's starting point beyond
-the last verified submission SHA.
+quarantine/ and stay inspectable for manual salvage. The next attempt
+may continue from the commit a failed attempt left (the draft), but the
+draft is never trusted: what the attempt changes is judged against
+the trusted base of the task (section 8).
 
 A task with dependencies starts from its dependency base: the accepted
 SHAs of its parents, composed in topological order, recorded as
@@ -159,6 +178,8 @@ gets a workspace: the claim is rejected naming the file and both
 parents, the task stays pending and nothing accepted is touched.
 Independent tasks never see each other's files.
 
+`workspace --clean` removes the worktree of every attempt of the
+task, not of the first alone (since 2.1.0a9).
 ## 8. Immutable snapshots
 
 Every submit pins its commit: a git ref
@@ -182,15 +203,25 @@ of a forbidden location is a violation of that location. The git
 output is parsed NUL-separated, so names with spaces and non-ASCII
 characters are handled correctly.
 
+Two backups taken inside one millisecond keep two files: the second
+gets a number, and neither overwrites the other. The number grows
+and is never taken back, so the ten backups kept are the newest
+ten (since 2.1.0a9).
 ## 9. Acceptance and verification
 
 The engine runs command-backed criteria itself (test, file_check,
 security_check) in the snapshot with a timeout; a failed required
 criterion, a write-set violation or an empty result overrides any PASS
 into a FAIL. A PASS verdict additionally requires a structured verification report
-(schemas/verification-report.schema.json) validated against the current
-submission: ids, commit SHA, full criterion coverage, evidence with
-file:line for content criteria, verdict consistency. A lead override
+validated against the current submission: ids, commit SHA, full
+criterion coverage, evidence with file:line for content criteria,
+verdict consistency. The shape of the report is written down in
+`schemas/verification-report.schema.json`. The engine checks a report
+with its own code and does not open that file: it reads the fields the
+schema names, ignores any other field a verifier adds, and refuses
+what breaks a rule the schema states on its own fields (a test holds
+the two together, `TestThePublishedSchema` in
+`tests/integration/test_verification_report.py`). A lead override
 (--override-reason) bypasses the report requirement, is audited, and
 still cannot bypass the machine gate. In shared mode a PASS needs no
 report (there is no snapshot to bind one to), and a reason given there
@@ -232,6 +263,11 @@ or not (since 2.1.0a7). A verifier's report has a `criteria` of its
 own, with other fields, and is never read as machine checks: the
 board counts what the machine ran from `machine` alone.
 
+`verify --report` with a file that cannot be read is refused in
+words as a wrong usage, never with a traceback; so is the
+notification file of `usage` (since 2.1.0a9). The reason of a lead
+override is kept with the report stored for the submission and for
+the check, not in the journal alone (since 2.1.0a9).
 ## 10. Recovery and heartbeat
 
 heartbeat_timeout_s bounds the silence between heartbeats;
@@ -242,6 +278,12 @@ stage is refused with its reason (section 6), never as a stale token
 alone. Recovery fires on any of the three, is idempotent, preserves
 mailbox history, and keeps quarantined work for manual salvage.
 
+The restart limit reaches the v0.2 mirror of the journal like any
+other event, and the answer of recover names the kept folder only when
+one was kept: a requeued stage without a workspace, or whose
+workspace folder is gone, says null (since 2.1.0a9). One loss is one timeout in the metrics: the note that says
+where the files were kept is a second event of the same type and is
+not counted (since 2.1.0a9).
 ## 11. Integration and apply
 
 integrate merges the accepted SHAs in topological DAG order into a
@@ -257,6 +299,11 @@ the project branch to the integration branch, refusing a dirty project
 or a moved base (re-integrate is the documented path); a failed apply
 never finishes the run.
 
+The base of the integration is the HEAD the integration branch was
+built from, read before the check command ran (since 2.1.0a9): a
+check that moves the project branch leaves the guard of apply armed.
+A conflicting file is named whole: a name with spaces, a quote or a
+letter outside ASCII is one name (since 2.1.0a9).
 ## 12. Security model
 
 Enforced: name and path validation, OS-level state lock, hashed tokens,
@@ -289,11 +336,12 @@ authentication: whoever sits at the machine reads what the lead reads.
 
 Usage from subagent notifications (both telemetry formats) or manual
 entry, idempotent by dedup key; absent numbers stay absent. Cost with
-quality flags (actual/estimated/unknown) is computed once, when the
-record is written, and stored with it: it is the price of the day the
-work was done, and a later change of the price table never rewrites
-the history. Every reader (`cost`, `metrics`, the report, the board)
-reports the stored value. Of the price table's names the longest one
+a quality flag is computed once, when the record is written, and
+stored with it: it is the price of the day the work was done, and a
+later change of the price table never rewrites the history. The flag
+is `estimated` or `unknown`: every price comes from the table built
+into the engine, so no cost is `actual`. Every reader (`cost`,
+`metrics`, the report, the board) reports the stored value. Of the price table's names the longest one
 that matches the model wins (`glm-5.3-flash` has its own price, though
 `glm-5.3` is a substring of it). Metrics
 cover execution (attempts, submissions, first-submit lag, fix time),
@@ -302,6 +350,13 @@ overrides), recovery (timeouts, blocks, quarantine) and integration
 (conflicts, applies), with source-quality labels for the speedup
 comparison. Self-contained HTML report; idempotent Langfuse export.
 
+`tokens --add` refuses a negative number (since 2.1.0a9): usage is
+only added, and a spent budget cannot be opened by taking spend
+back. A record that arrives under a dedup key already recorded
+changes nothing, and the answer says so: `recorded` is false with
+the reason `duplicate`. Zero is accepted, adds nothing and records
+nothing. `metrics` labels the speedup `estimated`: the time of the
+stages one after another is a sum, not a run (it said `measured`).
 ## 14. Compatibility and migration
 
 v0.2 teams (JSON files, no state.db) run through team_v02.py. New
@@ -317,7 +372,8 @@ run one statement at a time and never drop history.
 
 ## 15. Testing strategy
 
-Unit (every module), security (path rules, authority battery),
+Unit (every module), security (path rules; the authority battery is
+`TestAuthority` in the tests of the engine's flows),
 concurrency (real multi-process contention, crash release, killed
 transactions), integration (spec scenarios A-F, immutable execution,
 recovery and fencing, verification reports, workspace lifecycle, CLI
@@ -341,7 +397,7 @@ waits for the engine (a readiness, what was raised, a reader between
 two writes) under a ceiling that ends a real hang, and what a slow
 machine does is injected on purpose (`tests/slowmachine.py`,
 `docs/testing.md`). CI: ubuntu,
-macos, windows x Python 3.10-3.14 plus vermin, schema validation and
+macos, windows x Python 3.10-3.15 plus vermin, schema validation and
 manifest checks; 1000+ tests, no LLM or network in the suite.
 
 ## 16. Dashboard (the board)
@@ -444,8 +500,8 @@ of their dependencies; the column is the length of the longest chain
 before a task, tasks that can run in parallel share a column. The
 layout is computed by the engine side (`planview.plan_layout`), is
 stable for the same plan and needs nothing from the reader. The reader
-zooms (wheel or buttons), drags, searches by title and filters (all,
-not completed, problems only); what a filter hides stays in place, only
+zooms (wheel or buttons), drags, searches by title and filters (All,
+Not finished, Problems only); what a filter hides stays in place, only
 faded, so the shape does not jump. The position, the zoom and the
 filters survive refreshes. In the technical level a node also names its
 id and branch. A node opens the sheet of its task.
@@ -498,6 +554,124 @@ The card of actions (v2.1 spec 17, section 20) offers what the engine
 would accept right now, in words, and asks for a yes where there are
 consequences; it also offers the report (section 21), which needs no
 authority and is there on a read-only board too.
+
+The pill of a specialist takes the tone of their state (since
+2.1.0a9): busy, attention, problem, done or idle, the tones the
+report uses too. Before, the page read a field the server never sent,
+and every pill was grey. The stop of a run is read from the record
+of the run and from the journal. The swatch of a share in the legend
+of the results has the colour of its share in the bar.
+The feed of activity opens on its newest line and stays there for the
+reader who is there; a reader who went up to read the history keeps
+their place (since 2.1.0a9). The search of the graph, the search of
+the feed and the two selects of the feed are fields of one family
+with the language switch (since 2.1.0a9). A sentence that counts
+takes the form of its number, one included (since 2.1.0a9).
+## 17. Budget control
+
+A team may agree a budget in its config, or set it later as the lead:
+`team.py budget --usd <n> --per-task <n> --warn-ratio <0..1>
+--lead-token <tok>`. `none` removes a limit; a value the command does
+not mention stays as it is. Without the lead token the command only
+shows the budget and where the team stands against it. The keys:
+
+- `budget_usd`: the budget of the team; no limit when absent;
+- `budget_per_task_usd`: the limit of one task; no limit when absent;
+- `budget_warn_ratio`: the share of the budget from which the board
+  warns (default 0.8).
+
+The engine enforces the limits at one place, `claim`, before a
+workspace is made: when the known spend reached the budget, or the
+known spend of the task reached its limit, the claim is refused with
+exit code 2 and a message that starts with `BUDGET_LIMIT`. Only new
+work is refused: an attempt that is already running is never stopped,
+and nothing is left behind, because the check runs before anything is
+created. A limit counts what is known: records without a price do not
+add to the spend and are named on the board, so the owner sees how far
+the limit really reaches. Both sides are compared at the precision of
+the price table (six decimal places): a budget that is exactly spent is
+spent, whatever the floating point says.
+
+Changing the budget is a decision of the lead and is written to the
+journal (`budget_changed`). The board shows four states, decided by
+the rule the engine enforces: no budget, within the budget, warning at
+the agreed share, limit reached. A spent budget is also a problem of
+the recovery centre: the engine refuses the start and writes nothing,
+but it is the problem the owner has to answer.
+
+The behaviour at the limit is the one the specification describes
+(block new starts, stop nothing running, say why) and is not a setting.
+
+## 18. What the numbers mean
+
+Rules that hold for every figure; the functions are in
+`agent_teams/analytics.py`, pure over what the snapshot read.
+
+Quality (v2.1 spec 10). An automatic check of files and commands, a
+judgement of content by the checker, and a result the lead accepted by
+decision are three different things and are never summed into one
+number. Each handed-over result falls in one bucket: passed the check
+first time, after rework (a result that passed at first and was then
+sent back is one of these), accepted by decision, still being checked.
+The checks are shown in the order their answers came back, one mark
+each. Every check is read from the latest check of its task; a check
+recorded behind a decision of the lead is not a check. A defect is
+named by the title of its task. What the machine checked is read
+from `machine` in the report of that check (section 9): the points of
+a verifier are never counted as machine checks.
+
+Spend (v2.1 spec 11). The spend is in USD, by the price of the models
+at the moment of work; the board names the currency beside the figures
+(a currency of the reader's choice would need an exchange rate the
+engine cannot know offline; BACKLOG). Every sum carries its
+reliability: the records without a price are counted per team, per
+stage and per specialist, a stage with no priced record is "not
+defined" and never zero, and a sum with unpriced records says so under
+itself. The average per task counts the tasks that started; the price
+of an accepted result counts all attempts, rework included. The
+technical level adds a block per model: input and output tokens, cache
+read and write, the price per 1M tokens the cost was priced by, and
+the quality of the price.
+
+Problems (v2.1 spec 12). A problem is read from the journal; what came
+of it is read from what followed at once, not from the state of the
+task now, so a rework that was handed in again is shown as dealt with
+whatever happened later. A problem is not hidden because it repeated,
+and a recovery that did not work is not shown as one that did. Each
+one says what happened, when, to which stage, what the system did,
+what cannot be lost, how it ended, whether a person is needed and what
+that person can do. The executor who claimed the task next is the one
+who continued the work, by name. A block that recovery writes and lifts
+in one step is not a problem. Two types of the specification have no
+event of their own in this engine and are shown where the engine does
+record them: missing data is a stage waiting for another one (the
+attention card), and a clash between results is a problem of the
+integration.
+
+Integration (v2.1 spec 13). Three states are kept apart: a result
+accepted, the results integrated, the changes applied to the project.
+The last two are the run's own record. No commit is shown at the simple
+level; the technical level names the integration branch, the base, the
+resulting commit, the merged commits and the clash as the engine wrote
+it. A clash is not said to be resolving itself: the specification's
+example sentence is worded as what is true here, the sources are kept
+and the integration has to be started again. A stopped team whose
+part was applied is not shown as one that finished its plan (since
+2.1.0a7), and nothing here says "checked" where no check ran.
+
+The comparison of teams (v2.1 spec 19). Only teams that declare one
+benchmark in their config (`benchmark: {"name", "executors"}`) are
+compared, and only under the same name: the same tasks, models and
+conditions are the owner's responsibility, the declaration says they
+hold. A sentence about speed or money is made only from teams that
+finished the whole set (at least two), against the smallest of them; a
+team the lead stopped did not finish the set, whatever was accepted
+and applied (since 2.1.0a7);
+without them the board says there is nothing to compare and shows the
+rows it has. Money is compared only when the spend of both teams is
+complete. Attempts, problems and clashes between results are counted
+for every team: a decision of the lead is neither a check nor an
+attempt.
 
 ## 19. A task in plain words
 
@@ -616,109 +790,3 @@ navigation began, and a change is on screen about 250 ms after the poll
 that saw it (55 ms to fetch, 192 ms to the first paint). The tests of
 the suite guard against a walk that turns quadratic; they are not
 benchmarks.
-
-## 17. Budget control
-
-A team may agree a budget in its config, or set it later as the lead:
-`team.py budget --usd <n> --per-task <n> --warn-ratio <0..1>
---lead-token <tok>`. `none` removes a limit; a value the command does
-not mention stays as it is. Without the lead token the command only
-shows the budget and where the team stands against it. The keys:
-
-- `budget_usd`: the budget of the team; no limit when absent;
-- `budget_per_task_usd`: the limit of one task; no limit when absent;
-- `budget_warn_ratio`: the share of the budget from which the board
-  warns (default 0.8).
-
-The engine enforces the limits at one place, `claim`, before a
-workspace is made: when the known spend reached the budget, or the
-known spend of the task reached its limit, the claim is refused with
-exit code 2 and a message that starts with `BUDGET_LIMIT`. Only new
-work is refused: an attempt that is already running is never stopped,
-and nothing is left behind, because the check runs before anything is
-created. A limit counts what is known: records without a price do not
-add to the spend and are named on the board, so the owner sees how far
-the limit really reaches. Both sides are compared at the precision of
-the price table (six decimal places): a budget that is exactly spent is
-spent, whatever the floating point says.
-
-Changing the budget is a decision of the lead and is written to the
-journal (`budget_changed`). The board shows three states, decided by
-the rule the engine enforces: no budget, within the budget, warning at
-the agreed share, limit reached. A spent budget is also a problem of
-the recovery centre: the engine refuses the start and writes nothing,
-but it is the problem the owner has to answer.
-
-The behaviour at the limit is the one the specification describes
-(block new starts, stop nothing running, say why) and is not a setting.
-
-## 18. What the numbers mean
-
-Rules that hold for every figure; the functions are in
-`agent_teams/analytics.py`, pure over what the snapshot read.
-
-Quality (v2.1 spec 10). An automatic check of files and commands, a
-judgement of content by the checker, and a result the lead accepted by
-decision are three different things and are never summed into one
-number. Each handed-over result falls in one bucket: passed the check
-first time, after rework (a result that passed at first and was then
-sent back is one of these), accepted by decision, still being checked.
-The checks are shown in the order their answers came back, one mark
-each. Every check is read from the latest check of its task; a check
-recorded behind a decision of the lead is not a check. A defect is
-named by the title of its task. What the machine checked is read
-from `machine` in the report of that check (section 9): the points of
-a verifier are never counted as machine checks.
-
-Spend (v2.1 spec 11). The spend is in USD, by the price of the models
-at the moment of work; the board names the currency beside the figures
-(a currency of the reader's choice would need an exchange rate the
-engine cannot know offline; BACKLOG). Every sum carries its
-reliability: the records without a price are counted per team, per
-stage and per specialist, a stage with no priced record is "not
-defined" and never zero, and a sum with unpriced records says so under
-itself. The average per task counts the tasks that started; the price
-of an accepted result counts all attempts, rework included. The
-technical level adds a block per model: input and output tokens, cache
-read and write, the price per 1M tokens the cost was priced by, and
-the quality of the price.
-
-Problems (v2.1 spec 12). A problem is read from the journal; what came
-of it is read from what followed at once, not from the state of the
-task now, so a rework that was handed in again is shown as dealt with
-whatever happened later. A problem is not hidden because it repeated,
-and a recovery that did not work is not shown as one that did. Each
-one says what happened, when, to which stage, what the system did,
-what cannot be lost, how it ended, whether a person is needed and what
-that person can do. The executor who claimed the task next is the one
-who continued the work, by name. A block that recovery writes and lifts
-in one step is not a problem. Two types of the specification have no
-event of their own in this engine and are shown where the engine does
-record them: missing data is a stage waiting for another one (the
-attention card), and a clash between results is a problem of the
-integration.
-
-Integration (v2.1 spec 13). Three states are kept apart: a result
-accepted, the results integrated, the changes applied to the project.
-The last two are the run's own record. No commit is shown at the simple
-level; the technical level names the integration branch, the base, the
-resulting commit, the merged commits and the clash as the engine wrote
-it. A clash is not said to be resolving itself: the specification's
-example sentence is worded as what is true here, the sources are kept
-and the integration has to be started again. A stopped team whose
-part was applied is not shown as one that finished its plan (since
-2.1.0a7), and nothing here says "checked" where no check ran.
-
-The comparison of teams (v2.1 spec 19). Only teams that declare one
-benchmark in their config (`benchmark: {"name", "executors"}`) are
-compared, and only under the same name: the same tasks, models and
-conditions are the owner's responsibility, the declaration says they
-hold. A sentence about speed or money is made only from teams that
-finished the whole set (at least two), against the smallest of them; a
-team the lead stopped did not finish the set, whatever was accepted
-and applied (since 2.1.0a7);
-without them the board says there is nothing to compare and shows the
-rows it has. Money is compared only when the spend of both teams is
-complete. Attempts, problems and clashes between results are counted
-for every team: a decision of the lead is neither a check nor an
-attempt.
