@@ -130,4 +130,4 @@ class TestMetrics:
         assert metrics["submissions"] == 3
         assert metrics["verification_first_pass_rate"] == 0.5
         assert metrics["required_criteria"] == 2
-        assert metrics["speedup_quality"] in ("measured", "unknown")
+        assert metrics["speedup_quality"] == "estimated"   # never "measured": nobody ran the stages one by one

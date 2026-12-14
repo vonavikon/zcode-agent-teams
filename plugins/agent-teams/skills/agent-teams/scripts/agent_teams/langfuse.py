@@ -18,7 +18,7 @@ from pathlib import Path
 
 from . import events as eventlog
 from .errors import ExternalError
-from .storage import Store, now_iso, open_store
+from .storage import Store, now_iso
 
 RETRIES = 3
 BACKOFF_S = 1.5
@@ -133,7 +133,7 @@ def _build_payload(store: Store, team: str, run: dict, name: str,
 
 
 def op_langfuse(root: Path, team: str, name: str = "") -> dict:
-    from .engine import _open_team  # local import avoids a cycle at load time
+    from .engine import _open_team
 
     pub = os.environ.get("LANGFUSE_PUBLIC_KEY", "").strip()
     sec = os.environ.get("LANGFUSE_SECRET_KEY", "").strip()
@@ -143,7 +143,7 @@ def op_langfuse(root: Path, team: str, name: str = "") -> dict:
             "LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY are not set in the "
             "environment")
 
-    store, team_dir, team_row = _open_team(root, team)
+    store, _team_dir, team_row = _open_team(root, team)
     try:
         from .engine import _current_run
 

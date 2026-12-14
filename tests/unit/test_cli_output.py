@@ -1,4 +1,4 @@
-"""Command-line output (spec section 10.1): nothing is lost.
+"""Command-line output: nothing is lost.
 
 In text mode a result that carried a diff, a cost breakdown or a graph
 used to print as ``OK task=a``: the nested part was left out, the line
@@ -14,12 +14,63 @@ from pathlib import Path
 import pytest
 
 from agent_teams import cli
+from agent_teams.errors import UsageError
 
 
 def subcommands() -> dict[str, argparse.ArgumentParser]:
     action = next(a for a in cli.build_parser()._actions
                   if isinstance(a, argparse._SubParsersAction))
     return action.choices
+
+
+class TestTheReportFile:
+    """A ``--report`` file that cannot be read is refused in words, the way
+    the brief file is: before 2.1.0a9 it ended in a traceback."""
+
+    def _args(self, path):
+        return argparse.Namespace(report=str(path), project_root=".", team="t",
+                                  task="a", verdict="pass", feedback="",
+                                  lead_token="x", by="verifier", override_reason="")
+
+    def test_a_missing_file_is_refused_in_words(self, tmp_path):
+        with pytest.raises(UsageError, match="cannot read --report"):
+            cli._cmd_verify(self._args(tmp_path / "missing.json"))
+
+    def test_a_file_that_is_not_json_is_refused_in_words(self, tmp_path):
+        broken = tmp_path / "broken.json"
+        broken.write_text("{not json", encoding="utf-8")
+        with pytest.raises(UsageError, match="--report is not valid JSON"):
+            cli._cmd_verify(self._args(broken))
+
+    def test_a_folder_given_as_the_file_is_refused_in_words(self, tmp_path):
+        """A folder can be read as neither a missing file nor a broken
+        one: every error of reading is a wrong usage, not a traceback."""
+        with pytest.raises(UsageError, match="cannot read --report"):
+            cli._cmd_verify(self._args(tmp_path))
+
+    def _plan_args(self, path):
+        return argparse.Namespace(tasks=str(path), project_root=".", team="t",
+                                  brief=None)
+
+    @pytest.mark.parametrize("broken, words", [
+        (False, "cannot read --tasks"), (True, r"--tasks is not valid JSON")])
+    def test_a_tasks_file_that_cannot_be_read_is_refused_in_words(
+            self, tmp_path, broken, words):
+        """The same defect as above, on the two commands that take a plan:
+        a file that is missing or is not JSON ended in a traceback."""
+        path = tmp_path / ("broken.json" if broken else "missing.json")
+        if broken:
+            path.write_text("{not json", encoding="utf-8")
+        with pytest.raises(UsageError, match=words):
+            cli._cmd_plan(self._plan_args(path))
+        with pytest.raises(UsageError, match=words):
+            cli._cmd_init(self._plan_args(path))
+
+    def test_a_notification_file_that_cannot_be_read_is_refused_in_words(self, tmp_path):
+        args = argparse.Namespace(project_root=".", team="t", task="a", agent="w1",
+                                  notification=str(tmp_path / "missing.json"))
+        with pytest.raises(UsageError, match="cannot read --notification"):
+            cli._cmd_usage(args)
 
 
 class TestTextMode:

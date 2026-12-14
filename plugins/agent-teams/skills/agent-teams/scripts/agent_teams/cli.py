@@ -1,4 +1,4 @@
-"""Command-line interface of the v0.3 engine (spec section 10.1, core set).
+"""Command-line interface of the engine.
 
 Every command exits 0 on success and with the error class code on failure
 (see errors.py). ``--json`` prints the result of any command as JSON.
@@ -15,18 +15,17 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import dashboard_server, engine, i18n
+from . import dashboard_server, engine, i18n, version
 from .errors import EngineError, UsageError
 
 
-def _add_common(sp, *, team=True, lang=False):
+def _add_common(sp, *, lang=False):
     """The arguments every command takes: where the project is, which
     team, and (for a command that speaks to a person) in what language.
     ``lang`` is created afresh for every parser that asks for it: an
     action shared by two parsers turns up in both."""
     sp.add_argument("--project-root", default=".")
-    if team:
-        sp.add_argument("--team", required=True)
+    sp.add_argument("--team", required=True)
     if lang:
         sp.add_argument("--lang", default=i18n.DEFAULT_LANG, choices=i18n.LANGS,
                         help="language of the words written for a person (default: %(default)s)")
@@ -78,8 +77,8 @@ def _status_text(status: dict) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="ateam.py",
-        description="agent-teams engine v0.3: shared state in SQLite, "
+        prog="team.py",
+        description=f"agent-teams engine v{version.ENGINE_VERSION}: shared state in SQLite, "
                     "acceptance gate, lead and execution tokens")
     sub = p.add_subparsers(dest="cmd", required=True)
     json_flag = argparse.ArgumentParser(add_help=False)
@@ -172,7 +171,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("tokens", parents=[json_flag], help="record token usage for a task")
     _add_common(sp)
     sp.add_argument("--task", required=True)
-    sp.add_argument("--add", type=int, default=0)
+    sp.add_argument("--add", type=int, default=0,
+                    help="tokens to add to the task (zero or more)")
     sp.add_argument("--by", default="lead")
     sp.add_argument("--model", default="")
     sp.add_argument("--dedup-key", default="")
@@ -291,7 +291,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.set_defaults(fn=_cmd_budget)
 
     sp = sub.add_parser("ui", parents=[json_flag],
-                        help="open the read-only web dashboard of a team")
+                        help="open the web dashboard of a team: read-only, "
+                             "unless --lead-token lets the owner act")
     _add_common(sp)
     sp.add_argument("--host", default=dashboard_server.DEFAULT_HOST,
                     help="address to bind (default: this machine only)")
@@ -334,6 +335,19 @@ def _brief(path: str) -> dict:
     return brief
 
 
+def _with_spec_file(spec: dict, work):
+    """Write a specification to a temporary file, hand the file to ``work``
+    (an engine operation) and remove it after, whatever happened."""
+    with tempfile.NamedTemporaryFile("w", suffix=".json", encoding="utf-8",
+                                     delete=False) as handle:
+        json.dump(spec, handle, ensure_ascii=False)
+        spec_path = Path(handle.name)
+    try:
+        return work(spec_path)
+    finally:
+        spec_path.unlink(missing_ok=True)
+
+
 def _from_brief(args) -> dict:
     """Review the brief and, when it is ready, check its specification
     against the real project the way the engine does before a team is
@@ -347,14 +361,8 @@ def _from_brief(args) -> dict:
         answer = review(_brief(args.brief), lang=lang)
         if not answer["ok"]:
             return answer
-        with tempfile.NamedTemporaryFile("w", suffix=".json", encoding="utf-8",
-                                         delete=False) as handle:
-            json.dump(answer["spec"], handle, ensure_ascii=False)
-            spec_path = Path(handle.name)
-        try:
-            checked = engine.op_plan(Path(args.project_root), spec_path)
-        finally:
-            spec_path.unlink(missing_ok=True)
+        checked = _with_spec_file(
+            answer["spec"], lambda path: engine.op_plan(Path(args.project_root), path))
         if not checked["ok"]:
             answer["ok"] = False
             answer["spec"] = None
@@ -363,6 +371,19 @@ def _from_brief(args) -> dict:
                 for text in checked["errors"]]
         answer["warnings"] = checked["warnings"]
         return answer
+
+
+def _json_file(option: str, path: str):
+    """A JSON file the command line was given, read whole. A file that
+    cannot be read, or is not JSON, is a wrong usage said in words, never
+    a traceback (it was one on ``--report``, ``--tasks`` and
+    ``--notification``)."""
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise UsageError(f"cannot read {option}: {exc}") from exc
+    except ValueError as exc:
+        raise UsageError(f"{option} is not valid JSON: {exc}") from exc
 
 
 def _cmd_init(args):
@@ -376,17 +397,13 @@ def _cmd_init(args):
                 + ("Question for the owner: " if answer["question"] else "Problem in the brief: ")
                 + json.dumps(what, ensure_ascii=True),
                 detail={"question": answer["question"], "problems": answer["problems"]})
-        with tempfile.NamedTemporaryFile("w", suffix=".json", encoding="utf-8",
-                                         delete=False) as handle:
-            json.dump(answer["spec"], handle, ensure_ascii=False)
-            spec_path = Path(handle.name)
-        try:
-            result = engine.op_init(Path(args.project_root), args.team, spec_path)
-        finally:
-            spec_path.unlink(missing_ok=True)
+        result = _with_spec_file(
+            answer["spec"],
+            lambda path: engine.op_init(Path(args.project_root), args.team, path))
         # What the owner agreed to, for the record of the lead.
         result["summary"] = answer["plan"]["summary"]
         return result
+    _json_file("--tasks", args.tasks)
     return engine.op_init(Path(args.project_root), args.team,
                           Path(args.tasks))
 
@@ -411,9 +428,7 @@ def _cmd_submit(args):
 
 
 def _cmd_verify(args):
-    report = None
-    if args.report:
-        report = json.loads(Path(args.report).read_text(encoding="utf-8"))
+    report = _json_file("--report", args.report) if args.report else None
     return engine.op_verify(Path(args.project_root), args.team, args.task,
                             args.verdict, args.feedback, args.lead_token,
                             by=args.by, report=report,
@@ -484,6 +499,7 @@ def _cmd_metrics(args):
 
 
 def _cmd_usage(args):
+    _json_file("--notification", args.notification)
     return engine.op_usage(Path(args.project_root), args.team, args.task,
                            args.agent, Path(args.notification))
 
@@ -494,6 +510,7 @@ def _cmd_plan(args):
         # The answer is a document: printed whole, and it exits with 1 when
         # something is still to ask or to fix, so the lead can branch on it.
         return {**answer, "_exit": 0 if answer["ok"] else 1}
+    _json_file("--tasks", args.tasks)
     return engine.op_plan(Path(args.project_root), Path(args.tasks))
 
 
@@ -566,7 +583,9 @@ def _cmd_budget(args):
     print(f"warning from {warn:.0%} of the budget; limit of one task "
           f"{money(result['budget_per_task_usd'])}")
     if result["unknown_records"]:
-        print(f"note: {result['unknown_records']} usage records carry no price; "
+        records = ("usage record carries" if result["unknown_records"] == 1
+                   else "usage records carry")
+        print(f"note: {result['unknown_records']} {records} no price; "
               "the limit is watched over the known spend only")
     if result["state"] == "limit":      # the engine decides where the team stands
         print("LIMIT REACHED: no new attempt starts until the lead raises the budget "

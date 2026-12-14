@@ -1,4 +1,5 @@
-"""Quality gate (spec section 7): machine checks and the integration gate."""
+"""Quality gate (spec sections 9 and 11): machine checks and the
+integration gate."""
 from __future__ import annotations
 
 import json
@@ -231,6 +232,58 @@ class TestIntegrationGate:
         assert status["run"]["status"] == "integration_failed"
         # and the project branch is untouched
         assert not (git_project / "out" / "shared.md").exists()
+
+    @pytest.mark.parametrize("name", [
+        pytest.param("shared file.md", id="space"),
+        pytest.param("отчёт.md", id="cyrillic"),
+        pytest.param('a"b.md', id="quote"),
+        pytest.param(" spacé md .txt", id="accent-and-spaces")])
+    def test_a_conflicting_file_is_named_whatever_its_name_holds(
+            self, git_project, name):
+        """The list of conflicting files used to be read line by line:
+        git quotes a name that holds a space, a quote or a letter outside
+        ASCII, so "out/shared file.md" came out as two files and a
+        Cyrillic name as octal escapes with a slash for every backslash."""
+        target = "out/" + name
+        spec = {"config": {"allow_write_overlaps": True,
+                           "allow_write_overlaps_reason": "test conflict"},
+                "tasks": [checked_task("a", "exit 0", files_write=[target]),
+                          checked_task("b", "exit 0", files_write=[target])]}
+        spec_file = git_project / "spec.json"
+        spec_file.write_text(json.dumps(spec), encoding="utf-8")
+        lead = engine.op_init(git_project, "t", spec_file)["lead_token"]
+        for tid, text in (("a", "version A\n"), ("b", "version B\n")):
+            claim = engine.op_claim(git_project, "t", tid, "w1")
+            ws = Path(claim["workspace"])
+            (ws / target).write_text(text, encoding="utf-8")
+            git(ws, "add", "-A")
+            git(ws, "commit", "-qm", tid)
+            engine.op_submit(git_project, "t", tid, "w1",
+                             claim["execution_token"])
+            pass_ok(git_project, "t", tid, lead)
+        result = engine.op_integrate(git_project, "t", lead)
+        assert result["ok"] is False
+        assert result["conflicts"]["files"] == [target]
+
+    def test_the_base_is_the_one_the_integration_was_built_on(self, git_project):
+        """The base of the integration used to be read again after the
+        check command had run: a check that moved the project's HEAD made
+        the run record the new HEAD as its base, and the guard against a
+        moved base never fired."""
+        created = init_team(git_project, [checked_task("a", "exit 0")])
+        lead = created["lead_token"]
+        complete(git_project, "a", "w1")
+        pass_ok(git_project, "t", "a", lead)
+        base = git(git_project, "rev-parse", "HEAD").strip()
+
+        moves_head = f'git -C "{git_project}" commit --allow-empty -qm moved'
+        result = engine.op_integrate(git_project, "t", lead,
+                                     check_command=moves_head)
+
+        assert result["ok"] is True
+        assert git(git_project, "rev-parse", "HEAD").strip() != base
+        with pytest.raises(StateRejected, match="APPLY_REJECTED_BASE_MOVED"):
+            engine.op_apply(git_project, "t", lead)
 
     def test_failed_check_stops_integration(self, git_project):
         created = init_team(git_project, [checked_task("a", "exit 0")])

@@ -12,8 +12,9 @@ Public API::
     entity helpers: create_team/get_team/update_team, create_run/get_run/
     update_run, upsert_task/get_task/list_tasks/update_task, upsert_agent/
     get_agent/list_agents/update_agent, add_message/list_messages/mark_read,
-    add_attempt/list_attempts, add_usage/list_usage, upsert_export/get_export
-    backup(); open_store(team_dir)
+    add_submission/get_submission/latest_submission/update_submission/
+    list_submissions, add_attempt/list_attempts, add_usage/list_usage,
+    upsert_export/get_export, backup(); open_store(team_dir)
 """
 from __future__ import annotations
 
@@ -272,6 +273,17 @@ def _split_statements(script: str) -> list[str]:
     if script[start:].strip():
         statements.append(script[start:])
     return statements
+
+
+def _backup_order(path: Path) -> tuple[str, int]:
+    """A backup file by its age: the stamp in its name first, then the
+    number that tells two backups of one millisecond apart. Sorted as
+    plain names, the tenth of one millisecond came before the second."""
+    stem = path.name[len("state-"):-len(".db")]
+    stamp, dash, number = stem.rpartition("-")
+    if not dash:
+        return stem, 0
+    return stamp, int(number) if number.isdigit() else 0
 
 
 class Store:
@@ -648,8 +660,17 @@ class Store:
     def backup(self) -> Path:
         backups = self.team_dir / "backups"
         backups.mkdir(parents=True, exist_ok=True)
-        stamp = now_iso().replace("-", "").replace(":", "").replace(".", "").replace("Z", "Z")
-        target = backups / f"state-{stamp}.db"
+        stamp = now_iso().replace("-", "").replace(".", "").replace(":", "")
+        # The stamp has the precision of a millisecond: two backups inside
+        # one get a number apart, and neither overwrites the other. The
+        # number grows and is never taken back: a freed number would make
+        # a new backup read as an old one and be dropped as that.
+        of_this_stamp = list(backups.glob(f"state-{stamp}*.db"))
+        if of_this_stamp:
+            highest = max(_backup_order(path)[1] for path in of_this_stamp)
+            target = backups / f"state-{stamp}-{highest + 1}.db"
+        else:
+            target = backups / f"state-{stamp}.db"
         destination = sqlite3.connect(str(target))
         try:
             if self.conn is not None:
@@ -662,7 +683,7 @@ class Store:
                     source.close()
         finally:
             destination.close()
-        kept = sorted(backups.glob("state-*.db"))
+        kept = sorted(backups.glob("state-*.db"), key=_backup_order)
         for old in kept[:-10]:
             try:
                 old.unlink()

@@ -55,9 +55,11 @@ def build_big_team(root: Path, *, team: str = "big", tasks: int = 100, agents: i
     total = tasks + 1 + events + usage
     start = datetime.now(timezone.utc) - timedelta(seconds=2 * total)
 
+    def recent(moment: datetime) -> str:
+        return moment.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
     def at(index: int) -> str:
-        return (start + timedelta(seconds=2 * index)).isoformat(timespec="milliseconds") \
-            .replace("+00:00", "Z")
+        return recent(start + timedelta(seconds=2 * index))
 
     d = engine.team_dir_for(root, team)
     store = open_store(d)
@@ -68,9 +70,6 @@ def build_big_team(root: Path, *, team: str = "big", tasks: int = 100, agents: i
             rows = store.all("SELECT id, assignee FROM tasks WHERE team_id = ? ORDER BY rowid", (team,))
             working: list[dict] = []          # the stages that are in work now
             answered = datetime.now(timezone.utc) - timedelta(seconds=20)
-
-            def recent(moment: datetime) -> str:
-                return moment.isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
             for n, row in enumerate(rows):
                 status = STATUSES[n % len(STATUSES)]

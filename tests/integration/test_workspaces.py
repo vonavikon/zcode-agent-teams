@@ -1,4 +1,4 @@
-"""Workspace isolation (spec section 5) on real git repositories."""
+"""Workspace isolation (spec section 7) on real git repositories."""
 from __future__ import annotations
 
 import json
@@ -265,6 +265,31 @@ class TestLifecycle:
                 ["git", "rev-parse", "--verify", f"refs/heads/{info.branch}"],
                 cwd=str(git_project), capture_output=True, text=True)
             assert proc.returncode != 0
+
+    def test_cleaning_a_task_removes_the_worktree_of_every_attempt(self, git_project):
+        """``workspace --clean`` used to remove the worktree of the first
+        attempt alone: a task that reached a second attempt kept that
+        working copy on disk and registered with git."""
+        init_team(git_project, [task("a", "w1")])
+        first = engine.op_claim(git_project, "t", "a", "w1")
+        team_root = git_project / ".agent-teams" / "t"
+        base = git(git_project, "rev-parse", "HEAD").strip()
+        second = workspaces.create_workspace(git_project, team_root, "t", "a",
+                                             base_commit=base, attempt=2)
+        assert Path(first["workspace"]).exists() and Path(second.path).exists()
+
+        # Through the command itself: the task is completed and the lead
+        # cleans it (the test used to call the helper under the engine,
+        # and the call of the engine was guarded by nothing).
+        from agent_teams.storage import open_store
+        with open_store(team_root) as store:
+            store.update_task("t", "a", status="completed")
+        assert engine.op_workspace(git_project, "t", clean_task="a") == {"cleaned": "a"}
+
+        assert not Path(first["workspace"]).exists()
+        assert not Path(second.path).exists()
+        registered = git(git_project, "worktree", "list", "--porcelain")
+        assert "/attempts/" not in registered
 
     def test_blocked_task_keeps_workspace(self, git_project):
         created = init_team(git_project, [task("a", "w1")])

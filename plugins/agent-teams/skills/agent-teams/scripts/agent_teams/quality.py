@@ -1,10 +1,10 @@
 """Machine-checkable acceptance criteria and the integration gate.
 
-Spec sections 7.1-7.3: criteria of type test / file_check /
+Spec sections 9 and 11: criteria of type test / file_check /
 security_check carry a shell command; the engine runs them itself and a
 required criterion that fails blocks PASS regardless of what the lead or
 the verifier subagent says. Write-set violations recorded at submit force
-a FAIL the same way. The integration gate merges accepted task branches
+a FAIL the same way. The integration gate merges the accepted commits
 into one integration branch, runs an optional check command and refuses
 to declare the team complete on conflicts or regressions.
 
@@ -18,10 +18,11 @@ import os
 import re
 import subprocess
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 from .errors import ExternalError
+from . import workspaces
 
 CHECK_TIMEOUT_S = 120
 COMMAND_TYPES = ("test", "file_check", "security_check")
@@ -193,11 +194,6 @@ def _git(args: list[str], cwd: Path, *, check: bool = True
     return proc
 
 
-def integration_base_of(project_root: Path, team: str) -> str:
-    """The project HEAD an integration branch was built from."""
-    return _git(["rev-parse", "HEAD"], project_root).stdout.strip()
-
-
 def integration_branch_name(team: str) -> str:
     """The branch the results of a team are merged on."""
     return f"agent-teams/{team}/integration"
@@ -208,9 +204,9 @@ def merge_shas(project_root: Path, team_root: Path, team: str,
                ) -> dict:
     """Integration gate over immutable accepted SHAs (hardening spec 5).
 
-    Same contract as the former branch merge: a fresh integration
-    branch and worktree, sequential merges, an optional check command;
-    conflicts and failed checks change nothing that was accepted.
+    A fresh integration branch and worktree, sequential merges, an
+    optional check command; conflicts and failed checks change nothing
+    that was accepted.
     ``check`` is what the check command said when one was given (its
     exit code and output, passed or failed) and ``None`` without one.
     """
@@ -226,131 +222,52 @@ def merge_shas(project_root: Path, team_root: Path, team: str,
     _git(["worktree", "add", str(workspace), integration_branch], project_root)
 
     integrated: list[str] = []
-    try:
-        for sha in shas:
-            proc = _git(["merge", "--no-edit", sha], workspace, check=False)
+    for sha in shas:
+        proc = _git(["merge", "--no-edit", sha], workspace, check=False)
+        if proc.returncode != 0:
+            # Every conflicting file, its name whole whatever it holds.
+            conflicts = workspaces.unmerged_files(workspace)
+            _git(["merge", "--abort"], workspace, check=False)
+            return {"ok": False, "integrated": integrated,
+                    "conflicts": {"sha": sha, "files": conflicts},
+                    "check": None, "workspace": str(workspace)}
+        integrated.append(sha)
+    check_result = None
+    if check_command:
+        try:
+            proc = subprocess.run(check_command, shell=True,
+                                  cwd=str(workspace), capture_output=True,
+                                  text=True, timeout=CHECK_TIMEOUT_S,
+                                  env=check_environment())
+            raw = (proc.stdout + proc.stderr)
+            output = _cut_with_hint(raw) if proc.returncode != 0 else raw[:OUTPUT_LIMIT]
             if proc.returncode != 0:
-                conflicts = _git(["diff", "--name-only", "--diff-filter=U"],
-                                 workspace).stdout.split()
-                _git(["merge", "--abort"], workspace, check=False)
                 return {"ok": False, "integrated": integrated,
-                        "conflicts": {"sha": sha,
-                                      "files": [f.replace("\\", "/")
-                                                for f in conflicts]},
-                        "check": None, "workspace": str(workspace)}
-            integrated.append(sha)
-        check_result = None
-        if check_command:
-            try:
-                proc = subprocess.run(check_command, shell=True,
-                                      cwd=str(workspace), capture_output=True,
-                                      text=True, timeout=CHECK_TIMEOUT_S,
-                                      env=check_environment())
-                raw = (proc.stdout + proc.stderr)
-                output = _cut_with_hint(raw) if proc.returncode != 0 else raw[:OUTPUT_LIMIT]
-                if proc.returncode != 0:
-                    return {"ok": False, "integrated": integrated,
-                            "conflicts": None,
-                            "check": {"exit_code": proc.returncode,
-                                      "output": output},
-                            "workspace": str(workspace)}
-                # A check that ran and passed is a fact of the integration
-                # like one that failed. Until 2.1.0a7 nothing said it had
-                # run, and the board, which never runs a check itself,
-                # could not tell a merged result that passed one from one
-                # that never had it.
-                check_result = {"exit_code": 0, "output": output}
-            except (subprocess.TimeoutExpired, OSError) as exc:
-                check_result = {"exit_code": None, "output": str(exc)[:500]}
-                return {"ok": False, "integrated": integrated, "conflicts": None,
-                        "check": check_result, "workspace": str(workspace)}
-        return {"ok": True, "integrated": integrated, "conflicts": None,
-                "check": check_result, "workspace": str(workspace)}
-    finally:
-        pass
+                        "conflicts": None,
+                        "check": {"exit_code": proc.returncode,
+                                  "output": output},
+                        "workspace": str(workspace)}
+            # A check that ran and passed is a fact of the integration
+            # like one that failed. Until 2.1.0a7 nothing said it had
+            # run, and the board, which never runs a check itself,
+            # could not tell a merged result that passed one from one
+            # that never had it.
+            check_result = {"exit_code": 0, "output": output}
+        except (subprocess.TimeoutExpired, OSError) as exc:
+            check_result = {"exit_code": None, "output": str(exc)[:500]}
+            return {"ok": False, "integrated": integrated, "conflicts": None,
+                    "check": check_result, "workspace": str(workspace)}
+    # ``base`` is the HEAD the branch was built from, read before the
+    # check command ran: a check may move the HEAD of the project, and
+    # the guard of apply must compare with the base that was.
+    return {"ok": True, "integrated": integrated, "conflicts": None,
+            "check": check_result, "workspace": str(workspace), "base": base}
 
 
-def merge_branches(project_root: Path, team_root: Path, team: str,
-                   branches: list[str], *, check_command: str = ""
-                   ) -> dict:
-    """Integration gate: merge accepted branches into a fresh integration
-    worktree, optionally run a check command there.
-
-    Returns {"ok": bool, "integrated": [...], "conflicts": [...],
-    "check": {...}, "workspace": path}. On any failure the integration
-    branch is removed; accepted task branches are never touched.
-    """
-    integration_branch = integration_branch_name(team)
-    workspace = team_root / "integration" / "workspace"
-    _git(["branch", "-D", integration_branch], project_root, check=False)
-    base = _git(["rev-parse", "HEAD"], project_root).stdout.strip()
-    _git(["branch", integration_branch, base], project_root)
-    _git(["worktree", "remove", "--force", str(workspace)], project_root,
-         check=False)
-    _git(["worktree", "add", str(workspace), integration_branch], project_root)
-
-    integrated: list[str] = []
-    try:
-        for branch in branches:
-            proc = _git(["merge", "--no-edit", branch], workspace, check=False)
-            if proc.returncode != 0:
-                conflicts = _git(["diff", "--name-only", "--diff-filter=U"],
-                                 workspace).stdout.split()
-                _git(["merge", "--abort"], workspace, check=False)
-                return {"ok": False, "integrated": integrated,
-                        "conflicts": {"branch": branch,
-                                      "files": [f.replace("\\", "/")
-                                                for f in conflicts]},
-                        "check": None, "workspace": str(workspace)}
-            integrated.append(branch)
-        check_result = None
-        if check_command:
-            try:
-                proc = subprocess.run(check_command, shell=True,
-                                      cwd=str(workspace), capture_output=True,
-                                      text=True, timeout=CHECK_TIMEOUT_S,
-                                      env=check_environment())
-                raw = (proc.stdout + proc.stderr)
-                output = _cut_with_hint(raw) if proc.returncode != 0 else raw[:OUTPUT_LIMIT]
-                if proc.returncode != 0:
-                    return {"ok": False, "integrated": integrated,
-                            "conflicts": None,
-                            "check": {"exit_code": proc.returncode,
-                                      "output": output},
-                            "workspace": str(workspace)}
-                # A check that ran and passed is a fact of the integration
-                # like one that failed. Until 2.1.0a7 nothing said it had
-                # run, and the board, which never runs a check itself,
-                # could not tell a merged result that passed one from one
-                # that never had it.
-                check_result = {"exit_code": 0, "output": output}
-            except (subprocess.TimeoutExpired, OSError) as exc:
-                check_result = {"exit_code": None, "output": str(exc)[:500]}
-                return {"ok": False, "integrated": integrated, "conflicts": None,
-                        "check": check_result, "workspace": str(workspace)}
-        return {"ok": True, "integrated": integrated, "conflicts": None,
-                "check": check_result, "workspace": str(workspace)}
-    finally:
-        pass
-
-
-def cleanup_integration(project_root: Path, team_root: Path, team: str,
-                        *, keep_branch: bool) -> None:
+def cleanup_integration(project_root: Path, team_root: Path, team: str) -> None:
+    """Remove the worktree and the branch of an integration."""
     workspace = team_root / "integration" / "workspace"
     _git(["worktree", "remove", "--force", str(workspace)], project_root,
          check=False)
-    if not keep_branch:
-        _git(["branch", "-D", f"agent-teams/{team}/integration"],
-             project_root, check=False)
-
-
-def apply_integration(project_root: Path, team: str) -> dict:
-    """Merge the integration branch into the project's current branch."""
-    proc = _git(["merge", "--no-edit", f"agent-teams/{team}/integration"],
-                project_root, check=False)
-    if proc.returncode != 0:
-        _git(["merge", "--abort"], project_root, check=False)
-        raise ExternalError(
-            "applying the integration branch failed, the merge was aborted: "
-            f"{proc.stderr.strip()[:300]}")
-    return {"applied": True}
+    _git(["branch", "-D", f"agent-teams/{team}/integration"],
+         project_root, check=False)

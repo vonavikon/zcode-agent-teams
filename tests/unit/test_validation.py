@@ -110,6 +110,27 @@ class TestTasks:
         result = validate_team_spec(spec_minimal(id="../evil"), tmp_path)
         assert "E_TASK_ID_INVALID" in codes(result)
 
+    def test_a_task_without_an_id_is_an_error_not_a_crash(self, tmp_path):
+        """Before 2.1.0a9 the checks that follow the id took it for
+        granted: a task without the key ended in ``KeyError`` instead of
+        this error."""
+        spec = spec_minimal()
+        del spec["tasks"][0]["id"]
+        result = validate_team_spec(spec, tmp_path)
+        assert "E_TASK_ID_INVALID" in codes(result)
+
+    @pytest.mark.parametrize("deps", [None, 5, "a", {"b": 1}])
+    def test_dependencies_that_are_not_a_list_are_an_error_not_a_crash(
+            self, tmp_path, deps):
+        """The check of the field said "must be an array of strings", and
+        the checks after it walked the value as if it were a list: on the
+        command line ``"deps": null`` ended in a traceback."""
+        spec = spec_minimal()
+        spec["tasks"][0]["deps"] = deps
+        result = validate_team_spec(spec, tmp_path)
+        assert result.ok is False
+        assert "E_TASK_FIELD_TYPE" in codes(result)
+
     def test_duplicate_id(self, tmp_path):
         spec = {"tasks": [spec_minimal()["tasks"][0],
                           spec_minimal()["tasks"][0]]}

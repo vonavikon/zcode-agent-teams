@@ -1,10 +1,11 @@
-"""Per-task workspace isolation through git worktrees (spec section 5).
+"""Per-task workspace isolation through git worktrees (spec section 7).
 
-Each implementation task gets its own worktree and branch under
-``.agent-teams/<team>/tasks/<task>/workspace``; the base commit is recorded
-on the task row. A worktree isolates work between tasks; it does NOT by
-itself restrict the executor to files_write, so the actual diff is captured
-on submit and compared against the declared write set (engine.py).
+Each execution attempt of a task gets its own worktree under
+``.agent-teams/<team>/tasks/<task>/attempts/<n>/workspace`` and its own
+branch; the base commit is recorded on the task row. A worktree isolates
+work between tasks; it does NOT by itself restrict the executor to
+files_write, so the actual diff is captured on submit and compared against
+the declared write set (engine.py).
 
 Projects without git (or teams configured as ``shared``) fall back to
 working directly in the project root: the lead is warned at init, and no
@@ -24,7 +25,6 @@ from .errors import ExternalError, UsageError
 class WorkspaceInfo:
     path: str
     branch: str
-    base_commit: str
 
 
 @dataclass(frozen=True)
@@ -44,8 +44,6 @@ class WorkspaceDiff:
     renames: tuple[tuple[str, str], ...]
     copies: tuple[tuple[str, str], ...]
     has_uncommitted: bool
-    head_commit: str | None
-    raw_status: str
 
     @property
     def renamed(self) -> tuple[str, ...]:
@@ -182,7 +180,7 @@ def create_workspace(project_root: Path, team_root: Path, team: str,
         # engine refused, an engine that chose another base) is rebuilt,
         # and with it its branch: both are leftovers of that same claim.
         if head_sha(target) == base_commit:
-            return WorkspaceInfo(str(target), branch, base_commit)
+            return WorkspaceInfo(str(target), branch)
         _git(["worktree", "remove", "--force", str(target)], project_root)
         orphaned = True
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -196,7 +194,7 @@ def create_workspace(project_root: Path, team_root: Path, team: str,
         # -B creates the branch or moves the leftover one onto the base.
         _git(["worktree", "add", "-B", branch, str(target), base_commit],
              project_root)
-    return WorkspaceInfo(str(target), branch, base_commit)
+    return WorkspaceInfo(str(target), branch)
 
 
 def _branch_exists(project_root: Path, branch: str) -> bool:
@@ -242,6 +240,18 @@ def _nul_fields(raw: str) -> list[str]:
         raise ExternalError(
             "truncated git -z output: the last record is not terminated")
     return raw.split("\0")[:-1]
+
+
+def unmerged_files(workspace: Path) -> list[str]:
+    """The files a merge left in conflict, every name whole.
+
+    Read with ``-z``. In its line output git puts quotes around a name
+    that holds a space, a quote or a letter outside ASCII, and writes
+    those bytes as escapes: the reader then cuts one file into pieces or
+    shows escapes in place of its name.
+    """
+    return _nul_fields(_git_z(
+        ["diff", "--name-only", "-z", "--diff-filter=U"], workspace))
 
 
 _NAME_STATUS = re.compile(r"[ACDMRTUXB][0-9]{0,3}")
@@ -324,10 +334,6 @@ def capture_diff(workspace: Path, base_commit: str) -> WorkspaceDiff:
     def posix(path: str) -> str:
         return path.replace("\\", "/")
 
-    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=str(workspace),
-                          capture_output=True, text=True, timeout=30)
-    head_commit = head.stdout.strip() if head.returncode == 0 else None
-
     # Committed, staged and unstaged changes against the base. Copies are
     # looked for among unmodified files too: otherwise copying a file
     # leaves no trace but its destination.
@@ -372,8 +378,7 @@ def capture_diff(workspace: Path, base_commit: str) -> WorkspaceDiff:
         added=tuple(sorted(added)), modified=tuple(sorted(modified)),
         deleted=tuple(sorted(deleted)), renames=tuple(sorted(renames)),
         copies=tuple(sorted(copies)),
-        has_uncommitted=bool(status_records), head_commit=head_commit,
-        raw_status=status_z)
+        has_uncommitted=bool(status_records))
 
 
 def judged_changes(diff: WorkspaceDiff,
@@ -432,11 +437,16 @@ def changed_paths(project_root: Path, older: str, newer: str) -> tuple[str, ...]
 
 def remove_workspace(project_root: Path, team_root: Path, team: str,
                      task_id: str, *, keep_branch: bool = False,
-                     attempt: int = 1) -> None:
-    """Remove the worktree and (optionally) its branches after integration."""
-    target = workspace_dir(team_root, task_id, attempt)
-    if target.exists():
-        _git(["worktree", "remove", "--force", str(target)], project_root)
+                     attempt: int | None = None) -> None:
+    """Remove the worktree of one attempt of a task, or of every attempt
+    when no attempt is named, and (optionally) the task's branches."""
+    # Every attempt has its own worktree: a task that reached a second
+    # attempt keeps the first one out of the way only if it was fenced.
+    targets = [workspace_dir(team_root, task_id, attempt)] if attempt is not None \
+        else _attempt_workspaces(team_root, task_id)
+    for target in targets:
+        if target.exists():
+            _git(["worktree", "remove", "--force", str(target)], project_root)
     if not keep_branch:
         # all attempt branches of the task
         proc = subprocess.run(
@@ -447,6 +457,16 @@ def remove_workspace(project_root: Path, team_root: Path, team: str,
             subprocess.run(["git", "branch", "-D", branch],
                            cwd=str(project_root), capture_output=True,
                            text=True)
+
+
+def _attempt_workspaces(team_root: Path, task_id: str) -> list[Path]:
+    """The worktree directories of the attempts of a task that exist."""
+    attempts = team_root / "tasks" / task_id / "attempts"
+    if not attempts.is_dir():
+        return []
+    return [workspace_dir(team_root, task_id, int(entry.name))
+            for entry in sorted(attempts.iterdir())
+            if entry.is_dir() and entry.name.isdigit()]
 
 
 def submission_ref(team: str, task_id: str, submission_id: str) -> str:
@@ -783,13 +803,3 @@ def _write_blob(project_root: Path, content: bytes) -> str:
             f"git hash-object failed in {project_root}: "
             f"{proc.stderr.decode('utf-8', 'replace').strip()[:300]}")
     return proc.stdout.decode("utf-8", "replace").strip()
-
-
-def merge_sha(workspace: Path, sha: str) -> subprocess.CompletedProcess:
-    return _git(["merge", "--no-edit", sha], workspace, check=False)
-
-
-def list_worktrees(project_root: Path) -> list[str]:
-    proc = _git(["worktree", "list", "--porcelain"], project_root)
-    return [line[len("worktree "):] for line in proc.stdout.splitlines()
-            if line.startswith("worktree ")]
