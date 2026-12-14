@@ -19,3 +19,7 @@ sequential estimate, speedup 2.29.
 Files: tasks.json (spec), init.txt (lead token redacted), status.json,
 metrics.json, integration.txt, mailbox-sec-after-fail.json (the executor
 saw the FAIL feedback), demo_run.py (the driver).
+
+`demo_run.py` is the driver as it ran that day. On today's engine a PASS
+needs a verification report or an override reason, so it does not run
+unchanged; the files above are what it produced on v1.0.

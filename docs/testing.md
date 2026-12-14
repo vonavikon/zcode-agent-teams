@@ -2,7 +2,10 @@
 
 Run from the repository root:
 
-    python -m pytest tests/ -q
+    python -m pytest tests
+
+The tests of the schemas (`tests/unit/test_schema_agreement.py`) need
+the `jsonschema` package and are skipped without it.
 
 Layers:
 
@@ -10,7 +13,7 @@ Layers:
   storage and migrations, events and the hash chain, state machine,
   observability, cost pricing (the right model, the cost stored once),
   the board's words (viewmodel), CLI output (nothing lost in text mode,
-  pure ASCII in every mode). The board's page script is run under Node
+  pure ASCII in every mode)). The board's page script is run under Node
   on a fake document (`page_harness.js`): a hostile snapshot, escaping,
   refresh without redraw, outage states, the mode and theme switches,
   the layout of the plan graph and the timeline over recorded events,
@@ -40,6 +43,16 @@ Layers:
   `test_analytics.py`), a stopped team that stays stopped to the end
   (`test_control_actions.py`, `test_dashboard_data.py`), and the words
   of the board where no check ran (`test_analytics.py`).
+- The cleanup before the release (2026-12-14, 2.1.0a9). Every defect
+  the review found is held by a test that failed without its fix;
+  `BACKLOG.md` names the file of each. Two guards are new: what a
+  reader meets first (`tests/unit/test_repository_hygiene.py`: no
+  path of the author's machine, the pointers of the plugin, its
+  licence, one version in five places, the help, five READMEs with
+  the same sections and links) and the published schema of a
+  verification report against the engine
+  (`TestThePublishedSchema` in
+  `tests/integration/test_verification_report.py`).
 - The eight scenarios of v2.1 spec 22.4, end to end
   (`test_e2e_v21.py`): normal work with five specialists and ten
   stages, a failed check accepted the second time, a lost specialist
@@ -69,9 +82,10 @@ Layers:
   methods; what a snapshot carries and what it leaves out; gzip. The
   time assertions are guards against a walk that turns quadratic.
 - `tests/security/`: path rules (absolute, traversal, reserved
-  directories, symlink escapes, case collisions) and the authority
-  battery (forged lead token, executor self-verify, stale execution
-  token, wrong owner, verifier-role claim).
+  directories, symlink escapes, case collisions). The authority battery
+  (forged lead token, executor self-verify, stale execution token, wrong
+  owner, verifier-role claim) is `TestAuthority` in
+  `tests/integration/test_engine_flows.py`.
 - `tests/concurrency/`: real multi-process suites: counter contention
   under the lock, crash release through the OS, killed SQLite
   transactions, concurrent event writers with chain verification.
@@ -91,7 +105,7 @@ Layers:
   story plays.
 
 CI (`.github/workflows/ci.yml`): ubuntu, macos and windows times Python
-3.10-3.14, plus a vermin check that the engine stays 3.10-compatible.
+3.10-3.15, plus a vermin check that the engine stays 3.10-compatible.
 
 The same matrix on one machine: a virtual environment per interpreter
 (3.10 to 3.15), `python -m pytest tests` in each (`pytest.ini` already
@@ -119,10 +133,11 @@ tests (a second on the clock for a refusal; a holder that let go after
 a fixed span), and the second failed five and kept the whole run from
 ending (a holder nobody killed went on living). With the suite as it
 is, both pass, and a child a test leaves behind is ended by the suite.
-So does the whole suite (2026-12-10, 1490 tests): with every child
+So does the whole suite (2026-12-14, 1568 tests): with every child
 process twelve seconds late, and with the stall of 3.5 seconds (run in
-eight parts at once, since the suite takes 1580 locks in the process of
-the tests, each 3.5 seconds late).
+eight parts at once, since the suite takes 2104 locks in the process of
+the tests, each 3.5 seconds late; the slowest of the eight parts then
+takes about forty minutes).
 The rules that came of it:
 
 - "fast" is read from what was raised, not from the clock;

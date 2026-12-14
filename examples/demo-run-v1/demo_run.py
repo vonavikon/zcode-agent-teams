@@ -17,8 +17,8 @@ from pathlib import Path
 ROOT = Path("/tmp/zat-demo/project")
 OUT = Path("/tmp/zat-demo/artifacts")
 TEAM = "demo-v1"
-SCRIPTS = Path("/Users/kivanov/repos/zcode-agent-teams/plugins/agent-teams/"
-               "skills/agent-teams/scripts")
+SCRIPTS = Path(__file__).resolve().parents[2] / \
+    "plugins/agent-teams/skills/agent-teams/scripts"
 CLI = [sys.executable, str(SCRIPTS / "team.py")]
 
 

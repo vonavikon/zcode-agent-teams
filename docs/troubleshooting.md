@@ -44,9 +44,9 @@
   the tool is installed, or name that interpreter in the criterion:
   `"$AGENT_TEAMS_PYTHON" -m pytest ...`.
 - `team ... is not in work ...; there is nothing to stop` from `abort` -
-  the run is finished or already stopped. `nothing to stop` - every
-  task is finished: `integrate` instead. A stopped team is not resumed;
-  build it again to go on.
+  the run is finished, already stopped, or already at its integration
+  or apply. `nothing to stop` - every task is finished: `integrate`
+  instead. A stopped team is not resumed; build it again to go on.
 - `this command requires --lead-token` / `invalid lead token` - the lead
   token is printed once by init and stored hashed; if lost, there is no
   recovery path by design: start a new run or a new team.
@@ -57,8 +57,9 @@
   audited `--override-reason`.
 - `APPLY_REJECTED_DIRTY_PROJECT` / `APPLY_REJECTED_BASE_MOVED` -
   clean or re-integrate against the new base, then apply again.
-- `task ... is blocked` - the verification limit was hit: `release`
-  (respecting the execution retry limit), fix manually, or `cancel`.
+- `task ...: status change blocked -> in_progress is not allowed` from
+  `claim` - the verification limit was hit: `release` (respecting the
+  execution retry limit), fix manually, or `cancel`.
 - `cannot integrate: tasks not completed` - finish or cancel every task
   first.
 - Integration conflicts: the conflicting files are listed; resolve them
@@ -73,9 +74,10 @@
   nothing was created. Ask the owner that one question and write the
   answer into the brief; `problems` in the answer of `plan` say what is
   written wrongly.
-- The board shows no buttons under "Что можно сделать" - the board was
-  started without the lead's authority and is read-only (the report can
-  still be downloaded). The lead restarts it with `--lead-token-file`.
+- The board shows no buttons under "What you can do" ("Что можно
+  сделать" in Russian) - the board was started without the lead's
+  authority and is read-only (the report can still be downloaded). The
+  lead restarts it with `--lead-token-file`.
   `a request from another origin is refused` - the request did not come
   from the board's own page; open the address exactly as it was printed.
 - `BUDGET_LIMIT` (exit code 2) on a `claim` - the budget of the team,
@@ -88,10 +90,10 @@
 - The board shows a stage's cost as "not defined" - none of its records
   has a price (an unknown model or a notification without numbers).
   It is not a zero; `team.py cost` lists the records.
-- "Сравнение команд" says there is nothing to compare - the card exists
-  only for a team that declares `benchmark` in its config, and a
-  sentence about speed or money needs at least two teams of that set
-  that finished it.
+- "Team comparison" ("Сравнение команд" in Russian) says there is
+  nothing to compare - the card exists only for a team that declares
+  `benchmark` in its config, and a sentence about speed or money needs
+  at least two teams of that set that finished it.
 - `team.py ui`: `port ... is already in use` - another board (or another
   program) holds the port: pass `--port`, or `--port 0` for any free
   one. `team ... has no state ...; run init first` - the board needs a
@@ -113,4 +115,6 @@
   `auto` or `shared`, or init the repository.
 - SQLite `database is locked` - another engine process is mid-transaction
   on a different lock path; the busy timeout is 10 s, retries are safe:
-  every command is idempotent at the state level.
+  a command that already went through is refused or harmless (the
+  exceptions are `tokens --add` without `--dedup-key` and `message`:
+  they count again).

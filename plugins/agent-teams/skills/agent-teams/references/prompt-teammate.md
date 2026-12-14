@@ -11,11 +11,11 @@ Team directory: {{ABS_PROJECT_ROOT}}/.agent-teams/{{TEAM}}/
 Your tasks (ids): {{TASK_IDS}}. Full descriptions, acceptance criteria and file sets are in the team state; ask the lead or read the tasks.json mirror.
 
 Procedure for each task:
-1. Check the mailbox: `python {{TEAM_PY}} read --team {{TEAM}} --for {{NAME}} --project-root {{ROOT}}`. There may be feedback after a failed verification.
+1. Check the mailbox: `python {{ABS_PATH_TO_TEAM_PY}} read --team {{TEAM}} --for {{NAME}} --project-root {{ABS_PROJECT_ROOT}}`. There may be feedback after a failed verification.
 2. Claim the task: `... claim --team {{TEAM}} --task <id> --by {{NAME}}`. The command prints an EXECUTION TOKEN (shown once): you need it to submit. A refusal means the task is taken or dependencies are not done: move on to your next task. A refusal that says `STOPPED` or `cancelled by the lead` is a decision of the lead: stop working on that stage at once, look for no other token and claim no other task (a stopped team is not resumed), and say so to the lead. If the output shows a workspace path, do all file work INSIDE that directory and nothing else.
 3. Send a heartbeat right after claiming and around every long step
    (before and after tests, big edits, long commands):
-   `... heartbeat --team {{TEAM}} --by {{NAME}} --token <EXECUTION_TOKEN> --project-root {{ROOT}}`.
+   `... heartbeat --team {{TEAM}} --by {{NAME}} --token <EXECUTION_TOKEN> --project-root {{ABS_PROJECT_ROOT}}`.
    A silent executor is assumed lost: the lead's recover requeues the task
    and your uncommitted work lands in quarantine.
 4. Do the work. Write ONLY to the files from files_write of your task: the engine compares the actual diff and any write outside the set fails the gate. Acceptance criteria are the definition of done; criteria with a verification command are run by the engine itself, make sure they pass.

@@ -1,5 +1,321 @@
 # Backlog
 
+## Done in 2.1.0a9: the cleanup before the release (2026-12-14)
+
+The whole repository was read by fourteen agents before this release.
+Four audited one copy of the tree from four sides: what it may leak,
+what the five READMEs promise against what the code does, the language
+of the code and the documents, and the package that is installed.
+Seven then cleaned one zone each. Two reviewed the assembled change
+independently, running what they read, and one more checked a list of
+what was to stay open. Every finding was checked against the code
+before a line was changed, and every fix that changes what the engine
+or the page does is held by a test that failed without it.
+
+The reference run. On one prepared team, with the clock stopped, the
+released 2.1.0a8 and this version give the same eight snapshots of the
+board, the same answers of the seven commands asked and the same three
+answers of `inspect`. The two reports differ only where a double full
+stop is gone and where three Russian words begin with a small letter.
+The help texts differ in the name of the launcher (`ateam.py` is gone,
+the help names `team.py`), in the version and in two lines of help
+that were corrected. What else differs is listed here.
+
+The engine:
+
+- Two backups taken inside one millisecond wrote one file over the
+  other. The second gets a number, and neither overwrites the other.
+  The number grows and is never taken back, so the ten backups kept
+  are the newest ten: a plain sort of the names put the tenth before
+  the second, and from the eleventh on every new backup was deleted
+  as it was written (`tests/unit/test_storage.py`).
+- A usage record that arrived twice under one key was on its task
+  twice. It is on it once, and the answer of `tokens` says that nothing
+  was recorded (`recorded` false, reason `duplicate`) where it used to
+  look like a success. Zero is accepted, adds nothing and records
+  nothing (`tests/integration/test_budget.py`).
+- `tokens --add` with a negative number took spend back and opened a
+  budget that was spent. It is refused (`test_budget.py`).
+- The answer of `recover` said `"quarantined": "None"`, the word None
+  in quotes, for a stage put back in the queue with nothing to keep: a
+  team without worktrees, or a workspace whose folder is gone. It says
+  null (`tests/integration/test_recovery_fencing.py`).
+- One lost executor was two timeouts in the metrics: the note that
+  says where its files were kept is a second event of the same type.
+  One loss is one timeout, with a workspace and without one
+  (`test_recovery_fencing.py`).
+- The event that blocks a task at the restart limit never reached the
+  v0.2 mirror of the journal. It does
+  (`tests/integration/test_restart_limit_mirror.py`).
+- A claim of a cancelled stage was refused with the bare sentence of
+  the state machine. It says what a submit and a pulse say: the lead
+  cancelled it, and whether the team was stopped
+  (`tests/integration/test_control_actions.py`).
+- The reason of a manual acceptance (`--override-reason`) was in the
+  journal and in no stored report, since 2.1.0a7 made every report
+  non-empty. It travels with the report of the submission and of the
+  check (`tests/integration/test_verification_report.py`).
+- The v0.2 mirror `tasks.json` carried each acceptance criterion as an
+  object where the tools of v0.2 read a line of text (the test of the
+  two was the wrong way round since the first commit). It carries the
+  line (`tests/integration/test_engine_flows.py`).
+- A task with `deps` that is not a list, or without an id, ended in a
+  traceback. Each is an error of the specification
+  (`tests/unit/test_validation.py`).
+- `metrics` labelled the speedup `measured`. The time of the stages
+  one after another is a sum nobody ran: the label is `estimated`
+  (`tests/unit/test_observability.py`).
+- `Mapping` was named in an annotation of `config.py` and never
+  imported: a reader of the annotations got `NameError`
+  (`tests/unit/test_config.py`).
+
+The gate and the command line:
+
+- `workspace --clean` removed the worktree of the first attempt alone.
+  It removes the worktree of every attempt, through the command
+  (`tests/integration/test_workspaces.py`).
+- The base of the integration was read after the check command had
+  run, so a check that moved the branch of the project left the guard
+  of apply unarmed. The base is read before the check
+  (`tests/integration/test_quality_gate.py`).
+- A conflicting file was cut at every space, and a name with a quote
+  or a letter outside ASCII came out quoted and escaped. Every name
+  comes out whole (`test_quality_gate.py`).
+- `init --tasks`, `plan --tasks`, `usage --notification` and
+  `verify --report` ended in a traceback on a file that is missing or
+  is not JSON. Each is refused in words
+  (`tests/unit/test_cli_output.py`).
+- `python -I team.py` could not find the package. The launcher puts
+  its own folder on the path (`tests/integration/test_cli_smoke.py`).
+- `team.py --help` named `ateam.py`, a launcher that is gone, and
+  `v0.3`. It names `team.py` and the real version
+  (`tests/unit/test_repository_hygiene.py`).
+
+The board and its words:
+
+- The feed of activity never stayed on its newest line: the page asked
+  where the reader was, and the function that draws the feed never
+  answered. The feed opens on its newest line and stays there for the
+  reader who is there, and keeps the place of a reader who went up to
+  read the history (`tests/unit/test_dashboard_page.py`; in a real
+  browser it opened on its oldest line).
+- The search of the graph, the search of the feed and the two selects
+  of the feed were the plain controls of the browser, though the
+  design record names them pills like the language switch. They are
+  (`tests/unit/test_design_doc.py`; measured in a real browser).
+- The pill of every specialist was grey: the page read a field the
+  server never sends. The pill takes the tone of the state, the tones
+  the report uses (`test_dashboard_page.py`).
+- The swatch of the share that passed the first time had no colour in
+  the legend. It has the green of its share
+  (`tests/unit/test_design_doc.py`).
+- The stop of a run was read after the record of the run had been cut
+  down. It is read while the record is whole
+  (`tests/integration/test_dashboard_data.py`).
+- Six sentences had one form for every number: "1 usage records",
+  "Цена 1 записей", "1 из 3 результатов прошли", "A team of 1
+  specialists", "Done 1 of 1 stages" and "Продолжить (1 новых)". Each
+  takes the form of its number (`tests/unit/test_analytics.py`,
+  `test_benchmark.py`, `test_report_v21.py`, `test_dashboard_page.py`).
+- Six sentences of the report ended with two full stops, and three
+  Russian words of its "what is done so far" began with a capital
+  where "ещё не начата" begins with a small one
+  (`tests/unit/test_report_v21.py`).
+- The comparison with a baseline said "in the same time" where the
+  sentence around it says "than". It says "no faster"
+  (`tests/unit/test_benchmark.py`).
+- The Russian warning of the budget said that new tasks might not be
+  enough. It says that the budget may not be enough for new tasks.
+- A quality of a price called "stored" had words on the page and in
+  the report, and the engine never writes it. The words are gone.
+
+Removed, because nothing called them in the released 2.1.0a8: the
+launcher `ateam.py` (the package ships `team.py`; the tests name it
+now), `quality.merge_branches` (it kept a second copy of the check
+logic), `quality.apply_integration`, `verification.report_from_path`,
+`workspaces.list_worktrees`, `workspaces.merge_sha`, `report._fmt`, the fields
+`WorkspaceInfo.base_commit`, `WorkspaceDiff.head_commit` and
+`WorkspaceDiff.raw_status`, `statemachine.ACTIVE_STATUSES`,
+`TERMINAL_STATUSES` and `status_values()`,
+`locking.StateLock.LOCK_RELPATH`, the function `lines` of the page and
+the second argument of `renderTeam`, the parameter `warnings` of two
+checks of the specification (nothing listened to it), the stylesheet
+rules nothing wears (`.table`, `.stage > .tech`, the rule of `h1`),
+and eight messages that no running code asks for (one of them was
+asked for in a branch that could never run). `engine.workspaces_ref`
+and `quality.integration_base_of` went with the code that called them:
+the engine imports the module directly, and the base of the
+integration comes from the result of the check.
+
+The package a reader installs:
+
+- The plugin carries its own copy of the licence
+  (`plugins/agent-teams/LICENSE`). Before, only the root of the
+  repository had one.
+- The manifest and the marketplace say "worktrees per attempt of a
+  task", as the engine does; they said "per task".
+- The description of the plugin, in the manifest, in the marketplace and
+  at the head of the playbook, says "an acceptance gate before
+  integration" where it said "machine-checked acceptance criteria": a
+  criterion may be a person's confirmation, and the lead may accept with
+  a reason. The READMEs say the same since this release.
+- The prompt of a teammate used two placeholders it never introduced.
+  It uses the two it introduces.
+- The playbook says to read `python3` for `python` where the machine
+  has no `python`, and that the engine needs `git`.
+- `examples/README.md` says which examples run on today's engine and
+  which are records of early runs; `demo-run-v1` says that its script
+  does not run unchanged.
+- `.DS_Store` is ignored.
+
+The READMEs (five languages, the same sections in the same order, and
+the same links in the same order):
+
+- Three sections for a reader who does not read code: what the plugin
+  does for them, why it is useful, and what is proven and what is not.
+- What promised more than the engine does is put right, in the five
+  languages. A result is checked before it is accepted, and not always
+  by a machine (a criterion may be a person's confirmation, and the
+  lead may override with a reason). The lead, not the engine, creates
+  the team after the yes of the owner. A lost stage goes back to the
+  queue within the restart limits. The engine needs `git` beside
+  Python. Two live runs with model agents are recorded in the
+  repository, not three, and nothing is said of planted defects that
+  no document records. The VirusTotal badge is bound to the tarball of
+  2.1.0a6 and says so. The speedup is an estimate and not a
+  measurement. A worktree belongs to an attempt of a task.
+- Four sentences said less, or more, in one language than in the
+  others; they say the same now. The header of the English README is
+  laid out as the headers of the four translations.
+- `PRODUCT.md` says that the board prints its address and that only
+  `--open` opens the browser, and that the page loads two scripts. It
+  names `SPEC.md` as the contract of the engine where it spoke of
+  specifications in private notes, and it no longer gives a number of
+  tests that had grown old.
+- `docs/observability.md` says what `.mcp.example.json` in the root is
+  for; nothing did.
+
+`SPEC.md` says where it stands: the comments in the code cite two
+working specifications that are not published, and this document is
+right where they disagree. Its sections stand in the order of their
+numbers (17 and 18 came after 19 to 22). What had drifted from the
+code is corrected: the list of the modules (six were missing), what
+the next attempt may start from (the draft a failed one left, never
+trusted), the quality flag of a cost (`estimated` or `unknown`;
+nothing is ever `actual`), where the authority battery runs, the
+words of the filters of the plan graph, the four states of the budget
+(it said three), the fact that the engine checks a report with its own
+code and does not open the schema file, and the behaviour this release
+adds.
+
+`DESIGN.md`: the text of the pill "in work" is Cobalt, as the
+stylesheet has it (the record named the blue that it itself forbids
+for text).
+
+Guards:
+
+- `tests/unit/test_repository_hygiene.py`: what a reader meets first.
+  No path into the home folder of a user, on a POSIX system or on
+  Windows, whole or cut after the name; every file the plugin points
+  to is installed with it, a relative pointer included; the licence
+  travels with the plugin; the version is the same in the five places
+  that carry it; the help names the program that exists and its
+  version; the five READMEs have the same sections in the same order
+  (each written out) and lead to the same places in the same order.
+- `TestThePublishedSchema`
+  (`tests/integration/test_verification_report.py`): a report the
+  engine accepts satisfies the published schema, a rule the schema
+  states on its own fields is a rule of the engine, and a field the
+  schema does not name is ignored, as it always was.
+- Five tests that guarded less than their names say were made to
+  guard: the clean of a task goes through the command, the duplicate
+  of a usage record is counted in the journal, a loss without a
+  workspace is counted too, a folder given as a file is refused, and
+  zero tokens are accepted.
+
+Closed from the lists below:
+
+- `quality.merge_branches`: removed.
+- The status "verifying" of the old list: no task of this engine ever
+  has it (`verify` asks for `awaiting_verification`). The word names
+  the state of the checker on the board, and a status of the legacy
+  `team_v02.py`.
+- The round limit off by one: fixed before this release and held by
+  `test_block_on_second_fail_then_release`.
+- The empty `metrics` of the snapshot: the field is gone. The numbers
+  of the board come from the data of the snapshot itself.
+
+## Open, found in the review of 2.1.0a9 (2026-12-14)
+
+The owner's decision:
+
+- A stage the lead cancelled, and the other stages of the same
+  specialist. The engine closes that one stage and lets the specialist
+  claim its next one (a test holds it). The playbook and the two
+  prompts of an executor tell the specialist to stop and to claim
+  nothing more. As written, one cancelled stage most likely ends the
+  work of that specialist until the lead sends it again. Proposed: the
+  prompts say what the engine says (stop working on that stage; only a
+  stopped team means claim nothing).
+- `.github/workflows/vt-scan.yml` packs the `.git/` folder into the
+  tarball it sends to VirusTotal, counts an engine that did not
+  analyse the file as "clean", and declares no `permissions`. The fix
+  is three lines; it cannot be checked without a run on GitHub, and
+  the scans have been made from the server since 30 November. Fix it,
+  or drop the workflow for the script of the server.
+- The seventh state of a specialist, "Recovering", has a word, a
+  colour and a place in the order of the board, and nothing produces
+  it. Remove it, or let the board say it while recovery passes a stage
+  on.
+- `.env`, `.mcp.json` and `.tmp-*/` in `.gitignore` match nothing the
+  repository reads or writes.
+
+Found, to fix in a later version:
+
+- The guard of `apply` does not compare the branch of the integration
+  with the recorded `integration_commit_sha`: a check command that
+  moves that branch (a commit, a reset) is applied at whatever the
+  branch points to then. The guard is also skipped when no base is
+  recorded (a run left by an older engine). Proposed: fast-forward to
+  the recorded SHA, and refuse when the base is missing.
+- The "Problems" figure of the comparison of teams counts the
+  `task_blocked` lines that recovery writes for one lost executor, and
+  the note of the archive: one loss shows as two or three where the
+  recovery card lists one (`dashboard_data.benchmark_view`). The rule
+  is in `viewmodel.event_view`; the comparison does not use it.
+- The page draws the eight newest incidents of the recovery centre
+  and can say that the newest fifty are shown (`app.js` against
+  `analytics.PROBLEM_LIMIT`); from nine to fifty incidents it says
+  nothing.
+- The snapshot carries fields that neither the page nor the report
+  reads (`paused`, the number of the run, three figures of the
+  comparison, `needs_attention`, `started_at`, `finished_at`, `since`).
+- `collect_metrics` reads the table of checks three times per stage
+  and the table of hand-overs twice.
+- `init --tasks` and `plan --tasks` accept `--lang` and ignore it.
+- The legacy `team_v02.py`: `langfuse` on a team with no tasks ends in
+  a Python error; a task is blocked on the third failed check (the
+  off-by-one the engine of today does not have); a journal line or a
+  mailbox file that is valid JSON in a wrong shape ends in `KeyError`.
+  The old engine has no tests.
+- The structure check of the plugin in `ci.yml` names six files; the
+  suite covers the rest today.
+- `DESIGN.md` against the stylesheet, beyond what the test holds. A
+  review of the record against the page found these places; each is to
+  be measured before it is corrected: the goal of a card is cut on one
+  line in the record and on two in the page; the name of a specialist
+  has no weight of 600 in the page; the bar of the distribution is
+  Cobalt and Flint, not Signal Blue and Quartz; four sizes of text
+  differ by half a pixel to five; the record quotes "37 more" where
+  the page says "more 37"; the header on a phone, as the record tells
+  it, has no language switch in its first row (the same in
+  `SPEC.md`).
+- Comments that cite "spec N" without saying which of the two
+  unpublished specifications they mean: the note at the top of
+  `SPEC.md` says that this document wins where they disagree.
+- Seven commits of 25 November 2026 are authored
+  `demo <demo@example.invalid>`: a name that is nobody's, not a secret.
+
 ## Done in 2.1.0a8: the playing demo, and what it showed (2026-12-10)
 
 The third stage of the owner's list: a board that can be watched
@@ -549,12 +865,6 @@ Found on the way:
 
 ## Open, found while building the board (2026-11-25)
 
-- The snapshot's `metrics` are still empty: `collect_metrics` needs a
-  store with a live connection, and the adapter's failure was swallowed
-  into `{}`. The board does not need it any more (its numbers are built
-  on the snapshot's own data, `analytics.py`); the field should either
-  go or be filled from the same functions, so that two readers never
-  disagree.
 - Money is shown in USD with the currency named beside the figures. A
   currency of the reader's choice (v2.1 spec 11.1) needs an exchange
   rate the engine cannot know offline: a rate in the config, set by the
@@ -625,11 +935,8 @@ The engine received 30 findings in its first run (examples/demo-run/findings-*.m
 
 ## Minor (open)
 
-- `quality.merge_branches` has no caller: the engine merges the
-  accepted SHAs through `merge_shas`. It keeps a second copy of the
-  check logic (changed with it in 2.1.0a7); remove it.
-- The dead "verifying" status: verify accepts it, but nothing assigns it (findings-code m1). It can be removed
-- Round limit is off by one: with MAX_ROUNDS = 2 a task is blocked on the third failed verification, because the counter is compared before it is incremented. Fix together with configurable limits in v0.3.0
+Empty since 2.1.0a9: its three items are closed in the section of that
+version at the top of this file.
 
 ## Distribution
 

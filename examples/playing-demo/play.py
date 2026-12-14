@@ -142,7 +142,6 @@ WORDS = {
         "cancel": {"site": "the landing page is not needed for the first launch."},
         "stop": "enough for today; what is accepted will be assembled.",
         "readme": "A small project for watching a team work.\n",
-        "commit": "the plan of the team",
     },
     "ru": {
         "title": "Запуск продукта: исследование и план",
@@ -227,7 +226,6 @@ WORDS = {
         "cancel": {"site": "посадочная страница для первого запуска не нужна."},
         "stop": "на сегодня достаточно, принятое будет собрано.",
         "readme": "Маленький проект, чтобы посмотреть, как работает команда.\n",
-        "commit": "план команды",
     },
 }
 
@@ -300,8 +298,8 @@ class Player:
     def _title(self, task_id: str) -> str:
         return self.words["stages"][task_id]["title"]
 
-    def take(self, task_id: str, specialist: str | None = None) -> None:
-        who = specialist or STAGE_OF[task_id]["specialist"]
+    def take(self, task_id: str) -> None:
+        who = STAGE_OF[task_id]["specialist"]
         self.holds[task_id] = engine.op_claim(self.root, TEAM, task_id, who)
         self.say("took", who=who, stage=self._title(task_id))
 
